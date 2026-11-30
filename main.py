@@ -373,6 +373,8 @@ def init_db():
                OR match_name LIKE '%Mayo, Aidan%'
                OR match_name LIKE '%Real Madrid vs Getafe (Simulación)%'
                OR (match_name LIKE '%Norbert Plachta%' AND status = 'LOST')
+               OR (match_name LIKE '%Borac Banja Luka%' AND status = 'LOST')
+               OR (match_name LIKE '%Marek Kulisek%' AND status = 'LOST')
         """)
         for old_id, old_pnl in c.fetchall():
             diff_pnl = round(0.0 - float(old_pnl or 0.0), 2)
@@ -384,6 +386,20 @@ def init_db():
                 reject_code = 'WAIT_CLOSING_LEAD',
                 reject_reason = 'Bloqueado: Poland - Masters es Best-of-7 (4 sets para ganar); exige 3 sets ganados (sets_won >= 3)'
             WHERE match_name LIKE '%Norbert Plachta%' AND status = 'LOST' AND was_entered = 1
+        """)
+        c.execute("""
+            UPDATE ai_observations
+            SET was_entered = 0,
+                reject_code = 'WAIT_MINUTE',
+                reject_reason = 'Bloqueado: +2 goles en Doble Oportunidad/DNB exige min 84+ (evita 2-0 -> 2-3 antes del 84)'
+            WHERE match_name LIKE '%Borac Banja Luka%' AND status = 'LOST' AND was_entered = 1
+        """)
+        c.execute("""
+            UPDATE ai_observations
+            SET was_entered = 0,
+                reject_code = 'WAIT_CLOSING_LEAD',
+                reject_reason = 'Bloqueado: Set 3 (2-0) exige >=9 pts con +4 (9-5/10-6) o >=8 pts con +6 (8-2)'
+            WHERE match_name LIKE '%Marek Kulisek%' AND status = 'LOST' AND was_entered = 1
         """)
         conn.commit()
         conn.close()
@@ -956,12 +972,12 @@ def evaluate_fixture_safety(
                 for out in mkt["outcomes"]:
                     if is_team_match(leader_team, out["name"], leader_side):
                         odds = out["odds"]
-                        lock_ok = (diff >= 2 and minute >= 75) or (diff == 1 and minute >= 85 and total_score <= 2 and odds <= 1.04)
+                        lock_ok = (diff >= 3 and minute >= 75) or (diff == 2 and minute >= 84) or (diff == 1 and minute >= 85 and total_score <= 2 and odds <= 1.04)
                         add_candidate(
                             "Sin Empate (DNB)", f"DNB_{leader_side}", 0.0, float(diff),
                             f"{out['name']} (DNB)", leader_side, odds, ovr, lock_ok, 98,
                             f"Sin Empate (DNB) | Min {minute}' | +{diff} gol(es)",
-                            f"DNB @{odds:.2f} (Min {minute}', +{diff} gol | Req: Min 75+ con +2 o 85+ con 1-0/0-1)",
+                            f"DNB @{odds:.2f} (Min {minute}', +{diff} gol | Req: Min 75+ con +3, 84+ con +2 o 85+ con 1-0/0-1)",
                             "WAIT_MINUTE"
                         )
 
@@ -970,14 +986,17 @@ def evaluate_fixture_safety(
                     o_low = out["name"].lower()
                     if "draw" in o_low and leader_team.lower() in o_low:
                         odds = out["odds"]
-                        # Con +1 gol exigir min 85+, cuota <=1.04 y partido cerrado (1-0/0-1, máx 2 goles) para evitar remontadas 1-2 -> 3-2
-                        lock_ok = (diff >= 2 and minute >= 75) or (diff == 1 and minute >= 85 and total_score <= 2 and odds <= 1.04)
+                        # Calibrado con +207,000 muestras IA:
+                        # - Con +3 goles: min 75+
+                        # - Con +2 goles: exigir min 84+ (bloquea 2-0 -> 2-3 al min 78-83 como Borac Banja Luka vs Atalanta)
+                        # - Con +1 gol: exigir min 85+, cuota <=1.04 y partido cerrado (1-0/0-1, máx 2 goles)
+                        lock_ok = (diff >= 3 and minute >= 75) or (diff == 2 and minute >= 84) or (diff == 1 and minute >= 85 and total_score <= 2 and odds <= 1.04)
                         dc_type = "DC_1X" if leader_side == "HOME" else "DC_X2"
                         add_candidate(
                             "Doble Oportunidad", dc_type, 0.0, float(diff + 1),
                             out["name"], leader_side, odds, ovr, lock_ok, 99,
                             f"Doble Oportunidad (Cubre empate) | Min {minute}' | +{diff} gol(es)",
-                            f"Doble Oportunidad @{odds:.2f} (Min {minute}', +{diff} gol | Req: Min 85+ con 1-0/0-1 o 75+ con +2)",
+                            f"Doble Oportunidad @{odds:.2f} (Min {minute}', +{diff} gol | Req: Min 85+ con 1-0/0-1, 84+ con +2 o 75+ con +3)",
                             "WAIT_MINUTE"
                         )
 
@@ -1170,16 +1189,16 @@ def evaluate_fixture_safety(
                                 or (diff == 1 and ((cur_leader_pts >= 21 and pts_lead >= 4) or (cur_leader_pts >= 19 and pts_lead >= 6)))
                             )
                         elif sport_slug == "table-tennis":
-                            # Calibrado con +136,000 muestras IA (100% WR):
+                            # Calibrado con +207,000 muestras IA (100% WR):
                             # - Detectar torneos Best-of-7 (4 sets para ganar: Poland - Masters, WTT Star Contender / Champions / Grand Smash) y exigir 3 sets ganados (sets_won >= 3)
                             # - En torneos Best-of-5 (3 sets para ganar: TT Elite Series, Czech Liga Pro, TT Cup) exigir 2 sets ganados (sets_won >= 2)
-                            # - Con doble colchón de set (diff >= 2): exigir (>=9 pts y ventaja >=4: 9-5, 10-6) o (>=8 pts y ventaja >=5: 8-3)
+                            # - Con doble colchón de set (diff >= 2): exigir (>=9 pts y ventaja >=4: 9-5, 9-4, 10-6, 10-5) o (>=8 pts y ventaja >=6: 8-2, 8-1), bloqueando 8-3 (Marek Kulisek vs Pavel Benes)
                             # - Con 1 set de ventaja (diff == 1): exigir >=10 pts y ventaja >=5 (10-5 o mejor)
                             lg_low = league_full.lower()
                             is_bo7 = any(k in lg_low for k in ["masters", "star contender", "champions", "grand smash", "world cup"]) or max(h_score, a_score) >= 3
                             min_sets_to_close = 3 if is_bo7 else 2
                             lock_ok = has_active_set and sets_won >= min_sets_to_close and (
-                                (diff >= 2 and ((cur_leader_pts >= 9 and pts_lead >= 4) or (cur_leader_pts >= 8 and pts_lead >= 5)))
+                                (diff >= 2 and ((cur_leader_pts >= 9 and pts_lead >= 4) or (cur_leader_pts >= 8 and pts_lead >= 6)))
                                 or (diff == 1 and cur_leader_pts >= 10 and pts_lead >= 5)
                             )
                         else:

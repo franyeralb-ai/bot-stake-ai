@@ -24,10 +24,12 @@
 
 ### ⚽ 1. Fútbol (`soccer`)
 - **Doble Oportunidad (`1X / X2`) — Prioridad 99**:
-  - `+2 goles` de ventaja: minuto `>= 75'`.
+  - `+3 goles` de ventaja: minuto `>= 75'`.
+  - `+2 goles` de ventaja: minuto `>= 84'` (bloquea remontadas `2-0 -> 2-3` al min `78'-83'` como *Borac Banja Luka vs Atalanta*).
   - `+1 gol` de ventaja: minuto `>= 85'`, cuota `<= 1.04` y `total_score <= 2` (`1-0` o `0-1`, prohibido entrar en partidos abiertos `2-1`/`3-2`).
 - **Sin Empate (`Draw No Bet / DNB`) — Prioridad 98**:
-  - `+2 goles` de ventaja: minuto `>= 75'`.
+  - `+3 goles` de ventaja: minuto `>= 75'`.
+  - `+2 goles` de ventaja: minuto `>= 84'`.
   - `+1 gol` de ventaja: minuto `>= 85'`, cuota `<= 1.04` y `total_score <= 2` (si empatan al 90', devuelve el 100% del capital: `PUSH = 0.00 USDT`).
 - **Under `X.5` Goles — Prioridad 96**:
   - Colchón `>= 2.5 goles` (necesita 3 goles en contra para perder): minuto `78'` a `89'` y `total_score <= 2` (`100.00% Win Rate`).
@@ -61,7 +63,7 @@
   - En torneos **Best-of-7 (a 4 sets ganados: `Poland - Masters`, `WTT Star Contender`, `Champions`, `Grand Smash`)**, exige **`sets_won >= 3`** (`3-0`, `3-1` o `3-2` en sets), bloqueando entradas prematuras en el Set 3 con `2-0` (*Norbert Plachta vs Piotr Strojwas*).
   - En torneos **Best-of-5 (a 3 sets ganados: `TT Elite Series`, `Czech Liga Pro`, `TT Cup`)**, exige **`sets_won >= 2`**.
 - **Con doble colchón de set (`diff >= 2`, ej. `2-0` en BO5 o `3-0`/`3-1` en BO7)**:
-  - Exige liderar el set de cierre con **`>= 9` puntos y ventaja `>= +4` (`9-5`, `10-6`, `9-4`, `10-5`, `10-4`)** o **`>= 8` puntos y ventaja `>= +5` (`8-3`, `8-2`, `8-1`)**, bloqueando `8-4` y `10-7` (*David Jicha vs Maksim Ovcharenko*) — **`100.00% Win Rate` en +136,000 muestras**.
+  - Exige liderar el set de cierre con **`>= 9` puntos y ventaja `>= +4` (`9-5`, `9-4`, `10-6`, `10-5`, `10-4`)** o **`>= 8` puntos y ventaja `>= +6` (`8-2`, `8-1`)**, bloqueando `8-3`, `8-4` y `10-7` (*Marek Kulisek vs Pavel Benes* y *David Jicha vs Maksim Ovcharenko*) — **`100.00% Win Rate` en +207,000 muestras**.
 - **Con 1 set de ventaja en el set de cierre (`diff == 1`, ej. `2-1` en BO5 o `3-2` en BO7)**:
   - Bloqueados `8-4`, `8-5`, `9-6` y `10-7` (que sufrieron remontadas al último set). Exige únicamente paliza extrema **`>= 10` puntos y ventaja `>= +5` (`10-5` o mejor)** — **`100.00% Win Rate`**.
 

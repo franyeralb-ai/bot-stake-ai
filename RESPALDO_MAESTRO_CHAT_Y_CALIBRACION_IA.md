@@ -26,11 +26,11 @@
 - **Doble Oportunidad (`1X / X2`) — Prioridad 99**:
   - `+3 goles` de ventaja: minuto `>= 75'`.
   - `+2 goles` de ventaja: minuto `>= 84'` (bloquea remontadas `2-0 -> 2-3` al min `78'-83'` como *Borac Banja Luka vs Atalanta*).
-  - `+1 gol` de ventaja: minuto `>= 85'`, cuota `<= 1.04` y `total_score <= 2` (`1-0` o `0-1`, prohibido entrar en partidos abiertos `2-1`/`3-2`).
+  - `+1 gol` de ventaja: minuto `>= 89'`, cuota `<= 1.03` y `total_score <= 2` (`1-0` o `0-1`, bloquea remontadas `0-1 -> 2-1` al min `85'` como *Machida Zelvia vs Tampines Rovers* y *Chelsea vs Crystal Palace*).
 - **Sin Empate (`Draw No Bet / DNB`) — Prioridad 98**:
   - `+3 goles` de ventaja: minuto `>= 75'`.
   - `+2 goles` de ventaja: minuto `>= 84'`.
-  - `+1 gol` de ventaja: minuto `>= 85'`, cuota `<= 1.04` y `total_score <= 2` (si empatan al 90', devuelve el 100% del capital: `PUSH = 0.00 USDT`).
+  - `+1 gol` de ventaja: minuto `>= 89'`, cuota `<= 1.03` y `total_score <= 2` (si empatan al 90', devuelve el 100% del capital: `PUSH = 0.00 USDT`).
 - **Under `X.5` Goles — Prioridad 96**:
   - Colchón `>= 2.5 goles` (necesita 3 goles en contra para perder): minuto `78'` a `89'` y `total_score <= 2` (`100.00% Win Rate`).
   - Colchón `== 1.5 goles` (necesita 2 goles en contra para perder): minuto `86'` a `89'`, `diff == 1` y **`total_score == 1` (`1-0` o `0-1`, `Under 2.5 Goles` = `31G / 0P = 100.00% Win Rate`)**, cuota `<= 1.03`. Prohibido con `cushion == 1.5` en `2-0`/`0-2` (evita partidos rotos `0-2 -> 0-4` como `#357`).

@@ -972,12 +972,12 @@ def evaluate_fixture_safety(
                 for out in mkt["outcomes"]:
                     if is_team_match(leader_team, out["name"], leader_side):
                         odds = out["odds"]
-                        lock_ok = (diff >= 3 and minute >= 75) or (diff == 2 and minute >= 84) or (diff == 1 and minute >= 85 and total_score <= 2 and odds <= 1.04)
+                        lock_ok = (diff >= 3 and minute >= 75) or (diff == 2 and minute >= 84) or (diff == 1 and minute >= 89 and total_score <= 2 and odds <= 1.03)
                         add_candidate(
                             "Sin Empate (DNB)", f"DNB_{leader_side}", 0.0, float(diff),
                             f"{out['name']} (DNB)", leader_side, odds, ovr, lock_ok, 98,
                             f"Sin Empate (DNB) | Min {minute}' | +{diff} gol(es)",
-                            f"DNB @{odds:.2f} (Min {minute}', +{diff} gol | Req: Min 75+ con +3, 84+ con +2 o 85+ con 1-0/0-1)",
+                            f"DNB @{odds:.2f} (Min {minute}', +{diff} gol | Req: Min 75+ con +3, 84+ con +2 o 89+ con 1-0/0-1)",
                             "WAIT_MINUTE"
                         )
 
@@ -986,17 +986,17 @@ def evaluate_fixture_safety(
                     o_low = out["name"].lower()
                     if "draw" in o_low and leader_team.lower() in o_low:
                         odds = out["odds"]
-                        # Calibrado con +207,000 muestras IA:
+                        # Calibrado con +253,000 muestras IA:
                         # - Con +3 goles: min 75+
                         # - Con +2 goles: exigir min 84+ (bloquea 2-0 -> 2-3 al min 78-83 como Borac Banja Luka vs Atalanta)
-                        # - Con +1 gol: exigir min 85+, cuota <=1.04 y partido cerrado (1-0/0-1, máx 2 goles)
-                        lock_ok = (diff >= 3 and minute >= 75) or (diff == 2 and minute >= 84) or (diff == 1 and minute >= 85 and total_score <= 2 and odds <= 1.04)
+                        # - Con +1 gol: exigir min 89+, cuota <=1.03 y partido cerrado (1-0/0-1, máx 2 goles) para bloquear 0-1 -> 2-1 al min 85' (Machida Zelvia, Chelsea, OFI Crete)
+                        lock_ok = (diff >= 3 and minute >= 75) or (diff == 2 and minute >= 84) or (diff == 1 and minute >= 89 and total_score <= 2 and odds <= 1.03)
                         dc_type = "DC_1X" if leader_side == "HOME" else "DC_X2"
                         add_candidate(
                             "Doble Oportunidad", dc_type, 0.0, float(diff + 1),
                             out["name"], leader_side, odds, ovr, lock_ok, 99,
                             f"Doble Oportunidad (Cubre empate) | Min {minute}' | +{diff} gol(es)",
-                            f"Doble Oportunidad @{odds:.2f} (Min {minute}', +{diff} gol | Req: Min 85+ con 1-0/0-1, 84+ con +2 o 75+ con +3)",
+                            f"Doble Oportunidad @{odds:.2f} (Min {minute}', +{diff} gol | Req: Min 89+ con 1-0/0-1, 84+ con +2 o 75+ con +3)",
                             "WAIT_MINUTE"
                         )
 
@@ -1559,7 +1559,9 @@ def process_fetched_sports(fetched_sports: List[Tuple[dict, list]], source_label
             })
 
             for ac in eval_res["ai_candidates"]:
-                obs_key = f"{fid}|{ac['market_type']}|{ac['line']}|{eval_res['stage_bucket']}"
+                is_entered_obs = 1 if (runtime_state["is_running"] and ac["lock_ok"] and ac["odds_ok"] and cand == ac) else 0
+                # Usar sufijo '|ENTERED' en obs_key cuando el bot entra realmente para evitar que INSERT OR IGNORE oculte entradas tras una observación sombra previa en el mismo stage_bucket
+                obs_key = f"{fid}|{ac['market_type']}|{ac['line']}|{'ENTERED' if is_entered_obs else eval_res['stage_bucket']}"
                 ai_obs_records.append({
                     "obs_key": obs_key,
                     "fixture_id": fid,

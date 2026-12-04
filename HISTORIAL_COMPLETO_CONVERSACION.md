@@ -2808,6 +2808,9 @@ c:\Users\Franyer Alb\Downloads\stake_ai_dataset_full (9).csv
 
 
 ---
+
+
+---
 # 🔄 Continuación del Historial & Calibración IA (Sesión `14b1f6a3-c091-4aab-be9b-a937d1d37cfa` — 2026-11-08 a 2026-11-10)
 
 ### 👤 Usuario (2026-11-09T03:31:42Z)
@@ -3936,6 +3939,63 @@ dale aplicalo
 </USER_REQUEST>
 <ADDITIONAL_METADATA>
 The current local time is: 2026-12-04T10:36:44-04:00.
+
+The user's current state is as follows:
+Other open documents:
+- c:\Users\Franyer Alb\Downloads\stake_ai_dataset_full (16).json (LANGUAGE_UNSPECIFIED)
+</ADDITIONAL_METADATA>
+
+### 🤖 Antigravity (2026-12-04T14:37:40Z)
+
+Listo: ambos arreglos ya quedaron aplicados, verificados y commiteados (`8aa8f39`) en [`main.py`](file:///c:/Users/Franyer%20Alb/Documents/GitHub/bot-stake-ai/main.py):
+
+1. **Corregido el bug de `INSERT OR IGNORE` en `ai_observations` ([`main.py` líneas 1561-1565](file:///c:/Users/Franyer%20Alb/Documents/GitHub/bot-stake-ai/main.py#L1561-L1565))**:
+   - Ahora, cuando el bot entra realmente en una operación (`is_entered_obs = 1`), guarda su registro con el sufijo **`|ENTERED`** en `obs_key`.
+   - Así, aunque el partido ya hubiera sido guardado 2 minutos antes como sombra en `M83_PLUS`, `S1_0_G2_0` o `S2_0_G4_2`, **el 100% de las apuestas reales de `bets` quedarán registradas con `was_entered = 1`** en tu CSV y JSON IA sin que se oculte nunca más ninguna entrada ni derrota.
+2. **Endurecido `+1` gol en Fútbol (`Doble Oportunidad 1X/X2` y `Sin Empate DNB`, [`main.py` líneas 971-1001](file:///c:/Users/Franyer%20Alb/Documents/GitHub/bot-stake-ai/main.py#L971-L1001))**:
+   - **`+3` goles**: minuto `>= 75'`.
+   - **`+2` goles**: minuto `>= 84'`.
+   - **`+1` gol (`1-0` / `0-1`)**: ahora exige **minuto `>= 89'`** y **cuota `<= 1.03`** (bloqueando las remontadas `0-1 -> 2-1` del minuto `85'` como *Machida Zelvia vs Tampines Rovers* y *Chelsea vs Crystal Palace*).
+3. **Respaldos y Git listos**:
+   - Sincronizados en [`Desktop\BOT STAKE`](file:///C:/Users/Franyer%20Alb/Desktop/BOT%20STAKE/RESPALDO_MAESTRO_CHAT_Y_CALIBRACION_IA.md), [`Desktop\stake`](file:///C:/Users/Franyer%20Alb/Desktop/stake/RESPALDO_MAESTRO_CHAT_Y_CALIBRACION_IA.md), `Desktop\ASD`, `Desktop\ssss` y en Git (`commit 8aa8f39`, listo para tu **Git Push**).
+
+### 👤 Usuario (2026-12-04T14:41:50Z)
+
+<USER_REQUEST>
+hice gitpush pero sigue salienod -70? por que?
+</USER_REQUEST>
+<ADDITIONAL_METADATA>
+The current local time is: 2026-12-04T10:41:50-04:00.
+
+The user's current state is as follows:
+Other open documents:
+- c:\Users\Franyer Alb\Downloads\stake_ai_dataset_full (16).json (LANGUAGE_UNSPECIFIED)
+
+The user has uploaded 1 image(s):
+- C:/Users/Franyer Alb/.gemini/antigravity/brain/14b1f6a3-c091-4aab-be9b-a937d1d37cfa/.user_uploaded/media_1796395307918_ef50e5b6.png
+You can embed this image in an artifact if you need the USER to review it.
+</ADDITIONAL_METADATA>
+
+### 👤 Usuario (2026-12-04T14:44:02Z)
+
+<USER_REQUEST>
+agregemos al panel para conectar una api key de un bot de telegram para que envie señales a un canal para mi comunidad y que tambien apuesten, y edite los mensajes ya enviado si fue ganada, perdida o pendiente, y tambien cuanto capital invertido y la ganancia en usdt la hora de la señal 
+</USER_REQUEST>
+<ADDITIONAL_METADATA>
+The current local time is: 2026-12-04T10:44:02-04:00.
+
+The user's current state is as follows:
+Other open documents:
+- c:\Users\Franyer Alb\Downloads\stake_ai_dataset_full (16).json (LANGUAGE_UNSPECIFIED)
+</ADDITIONAL_METADATA>
+
+### 👤 Usuario (2026-12-04T14:44:35Z)
+
+<USER_REQUEST>
+agregemos al panel para conectar una api key de un bot de telegram para que envie señales a un canal para mi comunidad y que tambien apuesten, y edite los mensajes ya enviado si fue ganada, perdida o pendiente, y tambien cuanto capital invertido y la ganancia en usdt la hora de la señal tambien cada 1 hora envie total ganadas total perdidas 
+</USER_REQUEST>
+<ADDITIONAL_METADATA>
+The current local time is: 2026-12-04T10:44:35-04:00.
 
 The user's current state is as follows:
 Other open documents:

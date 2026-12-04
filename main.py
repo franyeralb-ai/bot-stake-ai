@@ -1,5 +1,6 @@
 import asyncio
 import csv
+import html as html_lib
 import io
 import json
 import os
@@ -8,6 +9,7 @@ import sqlite3
 import threading
 import time
 from contextlib import asynccontextmanager
+from datetime import datetime, timezone, timedelta
 from typing import Dict, Any, List, Optional, Tuple
 from curl_cffi import requests
 from fastapi import FastAPI
@@ -76,7 +78,15 @@ runtime_state = {
     "score_memory": {},
     "stake_blocked_until": 0,
     "bridge_data": None,
-    "recent_settled_map": {}
+    "recent_settled_map": {},
+    "telegram": {
+        "bot_token": os.environ.get("TELEGRAM_BOT_TOKEN", "").strip(),
+        "chat_id": os.environ.get("TELEGRAM_CHAT_ID", "").strip(),
+        "enabled": bool(os.environ.get("TELEGRAM_BOT_TOKEN", "").strip() and os.environ.get("TELEGRAM_CHAT_ID", "").strip()),
+        "tz_offset": int(os.environ.get("TELEGRAM_TZ_OFFSET", "-4")),
+        "last_status": "Sin configurar",
+        "last_hourly_ts": int(time.time())
+    }
 }
 
 # ==================== BASE DE DATOS (WAL + TELEMETRÍA IA) ====================
@@ -139,10 +149,35 @@ def init_db():
             ("ai_confidence", "REAL DEFAULT 98.0"),
             ("last_h", "INTEGER DEFAULT 0"),
             ("last_a", "INTEGER DEFAULT 0"),
+            ("tg_message_id", "INTEGER DEFAULT 0"),
+            ("tg_chat_id", "TEXT DEFAULT ''"),
         ]
         for col, col_def in migrations:
             if col not in existing_cols:
                 c.execute(f"ALTER TABLE bets ADD COLUMN {col} {col_def}")
+
+        # Tabla de configuración persistente (Telegram Bot API Key, Canal, Zona Horaria)
+        c.execute("""
+            CREATE TABLE IF NOT EXISTS bot_settings (
+                key TEXT PRIMARY KEY,
+                val TEXT
+            )
+        """)
+        saved_cfg = dict(c.execute("SELECT key, val FROM bot_settings").fetchall())
+        tg = runtime_state["telegram"]
+        if saved_cfg.get("tg_token"):
+            tg["bot_token"] = saved_cfg["tg_token"].strip()
+        if saved_cfg.get("tg_chat_id"):
+            tg["chat_id"] = saved_cfg["tg_chat_id"].strip()
+        if "tg_enabled" in saved_cfg:
+            tg["enabled"] = saved_cfg["tg_enabled"] == "1"
+        if "tg_tz_offset" in saved_cfg:
+            try:
+                tg["tz_offset"] = int(saved_cfg["tg_tz_offset"])
+            except Exception:
+                pass
+        if tg["bot_token"] and tg["chat_id"]:
+            tg["last_status"] = "Conectado y listo" if tg["enabled"] else "Configurado (Pausado)"
 
         # 2. Tabla Maestra de Entrenamiento IA (Guarda TODAS las apuestas: Entradas y NO Entradas)
         c.execute("""
@@ -524,6 +559,191 @@ def _compute_ai_model_insights(c: sqlite3.Cursor) -> List[Dict[str, Any]]:
             "avg_roi_pct": round((avg_roi or 0.0) * 100.0, 2) if avg_roi is not None else None
         })
     return insights
+
+# ==================== MOTOR DE SEÑALES TELEGRAM (COMUNIDAD + REPORTE 1H) ====================
+def _tg_format_ts(ts: int) -> str:
+    tz_off = int(runtime_state["telegram"].get("tz_offset", -4))
+    tz = timezone(timedelta(hours=tz_off))
+    dt = datetime.fromtimestamp(ts or int(time.time()), tz=tz)
+    sign = "+" if tz_off >= 0 else ""
+    return f"{dt.strftime('%d/%m/%Y %H:%M:%S')} (UTC{sign}{tz_off})"
+
+def _tg_api_call(method: str, payload: dict) -> Tuple[bool, Any]:
+    tg = runtime_state["telegram"]
+    token = (tg.get("bot_token") or "").strip()
+    if not token:
+        return False, "Falta Bot Token de Telegram"
+    url = f"https://api.telegram.org/bot{token}/{method}"
+    try:
+        res = requests.post(url, json=payload, timeout=10)
+        data = res.json()
+        if data.get("ok"):
+            return True, data.get("result")
+        return False, data.get("description") or f"HTTP {res.status_code}"
+    except Exception as e:
+        return False, str(e)
+
+def tg_build_signal_text(bet: dict, status: str = "PENDING", final_score: str = "", pnl: float = 0.0, settled_ts: int = 0) -> str:
+    esc = lambda v: html_lib.escape(str(v or ""))
+    stake = float(bet.get("stake") or 0.0)
+    odds = float(bet.get("odds") or 1.0)
+    pot_profit = round(stake * (odds - 1.0), 2)
+    ai_conf = float(bet.get("ai_confidence") or 98.0)
+    signal_time = _tg_format_ts(int(bet.get("timestamp") or time.time()))
+
+    if status == "WON":
+        header = f"✅ <b>SEÑAL GANADA</b>  |  💰 <b>+${pnl:,.2f} USDT</b>"
+        result_block = (
+            f"🏁 <b>Marcador Final:</b> <code>{esc(final_score)}</code>\n"
+            f"💵 <b>Capital Invertido:</b> <code>${stake:,.2f} USDT</code>\n"
+            f"📈 <b>Ganancia Obtenida:</b> <b>+${pnl:,.2f} USDT</b>\n"
+            f"🕒 <b>Hora Señal:</b> <code>{signal_time}</code>\n"
+            f"⏱️ <b>Hora Cierre:</b> <code>{_tg_format_ts(settled_ts or int(time.time()))}</code>"
+        )
+    elif status == "LOST":
+        header = f"❌ <b>SEÑAL PERDIDA</b>  |  🔻 <b>-${abs(pnl):,.2f} USDT</b>"
+        result_block = (
+            f"🏁 <b>Marcador Final:</b> <code>{esc(final_score)}</code>\n"
+            f"💵 <b>Capital Invertido:</b> <code>${stake:,.2f} USDT</code>\n"
+            f"📉 <b>Resultado:</b> <b>-${abs(pnl):,.2f} USDT</b>\n"
+            f"🕒 <b>Hora Señal:</b> <code>{signal_time}</code>\n"
+            f"⏱️ <b>Hora Cierre:</b> <code>{_tg_format_ts(settled_ts or int(time.time()))}</code>"
+        )
+    elif status == "PUSH":
+        header = f"⚪ <b>SEÑAL REEMBOLSADA (PUSH)</b>  |  <b>0.00 USDT</b>"
+        result_block = (
+            f"🏁 <b>Marcador Final:</b> <code>{esc(final_score)}</code>\n"
+            f"💵 <b>Capital Devuelto:</b> <code>${stake:,.2f} USDT</code> (0.00 USDT)\n"
+            f"🕒 <b>Hora Señal:</b> <code>{signal_time}</code>\n"
+            f"⏱️ <b>Hora Cierre:</b> <code>{_tg_format_ts(settled_ts or int(time.time()))}</code>"
+        )
+    else:
+        header = "🚨 <b>NUEVA SEÑAL ULTRA-SEGURA</b>  |  ⏳ <b>PENDIENTE</b>"
+        result_block = (
+            f"💵 <b>Capital Invertido:</b> <code>${stake:,.2f} USDT</code>\n"
+            f"💰 <b>Ganancia Potencial:</b> <b>+${pot_profit:,.2f} USDT</b>\n"
+            f"🕒 <b>Hora de Señal:</b> <code>{signal_time}</code>"
+        )
+
+    return (
+        f"{header}\n"
+        f"━━━━━━━━━━━━━━━━━━━━\n"
+        f"🏆 <b>Deporte:</b> {esc(bet.get('sport'))}\n"
+        f"🏟️ <b>Liga:</b> {esc(bet.get('league'))}\n"
+        f"⚔️ <b>Partido:</b> <b>{esc(bet.get('match_name') or bet.get('match'))}</b>\n"
+        f"🎯 <b>Mercado:</b> {esc(bet.get('market_name'))}\n"
+        f"👉 <b>Apuesta:</b> <b>{esc(bet.get('selection'))}</b>\n"
+        f"📊 <b>Cuota:</b> <code>@{odds:.2f}</code>  |  🤖 <b>IA:</b> <code>{ai_conf:.1f}%</code>\n"
+        f"⏱️ <b>Entrada:</b> <code>{esc(bet.get('minute'))}</code>  (<code>{esc(bet.get('score_at_bet'))}</code>)\n"
+        f"🛡️ <i>{esc(bet.get('safety_reason'))}</i>\n"
+        f"━━━━━━━━━━━━━━━━━━━━\n"
+        f"{result_block}"
+    )
+
+def tg_send_new_bet_signal(bet_id: int, bet_info: dict):
+    tg = runtime_state["telegram"]
+    if not tg.get("enabled") or not tg.get("bot_token") or not tg.get("chat_id"):
+        return
+    chat_id = tg["chat_id"]
+    text = tg_build_signal_text(bet_info, status="PENDING")
+    ok, res = _tg_api_call("sendMessage", {
+        "chat_id": chat_id,
+        "text": text,
+        "parse_mode": "HTML",
+        "disable_web_page_preview": True
+    })
+    if ok and isinstance(res, dict):
+        msg_id = int(res.get("message_id") or 0)
+        if msg_id > 0:
+            with DB_LOCK:
+                conn = get_db()
+                try:
+                    conn.execute("UPDATE bets SET tg_message_id = ?, tg_chat_id = ? WHERE id = ?", (msg_id, str(chat_id), bet_id))
+                    conn.commit()
+                finally:
+                    conn.close()
+        tg["last_status"] = f"✅ Señal #{bet_id} enviada ({time.strftime('%H:%M:%S')})"
+    else:
+        tg["last_status"] = f"⚠️ Error al enviar señal #{bet_id}: {res}"
+
+def tg_edit_settled_bet_signal(bet_info: dict, status: str, final_score: str, pnl: float):
+    tg = runtime_state["telegram"]
+    msg_id = int(bet_info.get("tg_message_id") or 0)
+    chat_id = (bet_info.get("tg_chat_id") or tg.get("chat_id") or "").strip()
+    if msg_id <= 0 or not chat_id or not tg.get("bot_token"):
+        return
+    text = tg_build_signal_text(bet_info, status=status, final_score=final_score, pnl=pnl, settled_ts=int(time.time()))
+    ok, res = _tg_api_call("editMessageText", {
+        "chat_id": chat_id,
+        "message_id": msg_id,
+        "text": text,
+        "parse_mode": "HTML",
+        "disable_web_page_preview": True
+    })
+    if ok:
+        tg["last_status"] = f"✏️ Señal #{bet_info.get('id')} editada -> {status} ({time.strftime('%H:%M:%S')})"
+    else:
+        tg["last_status"] = f"⚠️ Error editando #{bet_info.get('id')}: {res}"
+
+def tg_send_hourly_summary(force: bool = False) -> Tuple[bool, str]:
+    tg = runtime_state["telegram"]
+    if (not force and not tg.get("enabled")) or not tg.get("bot_token") or not tg.get("chat_id"):
+        return False, "Telegram desactivado o sin configurar"
+    now_ts = int(time.time())
+    with DB_LOCK:
+        conn = get_db()
+        try:
+            c = conn.cursor()
+            stats = _compute_stats_from_cursor(c)
+            c.execute("""
+                SELECT
+                    SUM(CASE WHEN status='WON' THEN 1 ELSE 0 END),
+                    SUM(CASE WHEN status='LOST' THEN 1 ELSE 0 END),
+                    SUM(CASE WHEN status='PUSH' THEN 1 ELSE 0 END),
+                    SUM(CASE WHEN status IN ('WON','LOST','PUSH') THEN pnl ELSE 0 END)
+                FROM bets WHERE timestamp >= ?
+            """, (now_ts - 3600,))
+            h_row = c.fetchone() or (0, 0, 0, 0.0)
+        finally:
+            conn.close()
+
+    h_won = int(h_row[0] or 0)
+    h_lost = int(h_row[1] or 0)
+    h_push = int(h_row[2] or 0)
+    h_pnl = float(h_row[3] or 0.0)
+    pnl_sign = "+" if stats["net_pnl"] >= 0 else ""
+    hpnl_sign = "+" if h_pnl >= 0 else ""
+
+    text = (
+        f"📊 <b>REPORTE HORARIO — STAKE ULTRA-SAFE AI</b>\n"
+        f"━━━━━━━━━━━━━━━━━━━━\n"
+        f"📌 <b>RESUMEN GENERAL ACUMULADO</b>\n"
+        f"✅ <b>Total Ganadas:</b> <code>{stats['won']}</code>\n"
+        f"❌ <b>Total Perdidas:</b> <code>{stats['lost']}</code>\n"
+        f"⏳ <b>Pendientes (En Juego):</b> <code>{stats['pending']}</code>\n"
+        f"🎯 <b>Win Rate Global:</b> <b>{stats['win_rate']:.2f}%</b>\n"
+        f"━━━━━━━━━━━━━━━━━━━━\n"
+        f"🕐 <b>ÚLTIMA HORA (60 MIN)</b>\n"
+        f"• Ganadas: <code>{h_won}</code>  |  Perdidas: <code>{h_lost}</code>  |  Push: <code>{h_push}</code>\n"
+        f"• PnL Última Hora: <b>{hpnl_sign}${h_pnl:,.2f} USDT</b>\n"
+        f"━━━━━━━━━━━━━━━━━━━━\n"
+        f"💵 <b>Capital en Juego:</b> <code>${stats['locked']:,.2f} USDT</code>\n"
+        f"💰 <b>Ganancia Neta Total:</b> <b>{pnl_sign}${stats['net_pnl']:,.2f} USDT</b>\n"
+        f"🏦 <b>Banca Actual (Equity):</b> <code>${stats['equity']:,.2f} USDT</code>\n"
+        f"🕒 <b>Hora del Reporte:</b> <code>{_tg_format_ts(now_ts)}</code>"
+    )
+    ok, res = _tg_api_call("sendMessage", {
+        "chat_id": tg["chat_id"],
+        "text": text,
+        "parse_mode": "HTML",
+        "disable_web_page_preview": True
+    })
+    if ok:
+        tg["last_hourly_ts"] = now_ts
+        tg["last_status"] = f"📊 Reporte horario enviado ({time.strftime('%H:%M:%S')})"
+        return True, "Reporte enviado correctamente"
+    tg["last_status"] = f"⚠️ Error en reporte horario: {res}"
+    return False, str(res)
 
 # ==================== CONSULTAS GRAPHQL ====================
 LIVE_SPORT_QUERY = """
@@ -1630,6 +1850,7 @@ def process_fetched_sports(fetched_sports: List[Tuple[dict, list]], source_label
 
     runtime_state["active_live_slugs"] = live_slugs
 
+    newly_inserted_bets = []
     with DB_LOCK:
         conn = get_db()
         try:
@@ -1685,6 +1906,21 @@ def process_fetched_sports(fetched_sports: List[Tuple[dict, list]], source_label
                         pb["minute"], pb["remaining_text"], pb["rem_seconds"], pb["elapsed_seconds"], now_ts,
                         cand["safety_reason"], cand["ai_confidence"], pb["h_score"], pb["a_score"], now_ts
                     ))
+                    newly_inserted_bets.append((c.lastrowid, {
+                        "id": c.lastrowid,
+                        "sport": pb["sport"],
+                        "match_name": pb["match"],
+                        "league": pb["league"],
+                        "market_name": cand["market_name"],
+                        "selection": cand["selection"],
+                        "odds": cand["odds"],
+                        "stake": stake_to_use,
+                        "minute": pb["minute"],
+                        "score_at_bet": pb["score_display"],
+                        "safety_reason": cand["safety_reason"],
+                        "ai_confidence": cand["ai_confidence"],
+                        "timestamp": now_ts
+                    }))
 
             for obs in ai_obs_records:
                 c.execute("""
@@ -1724,6 +1960,12 @@ def process_fetched_sports(fetched_sports: List[Tuple[dict, list]], source_label
             conn.commit()
         finally:
             conn.close()
+
+    for new_bet_id, new_bet_info in newly_inserted_bets:
+        try:
+            tg_send_new_bet_signal(new_bet_id, new_bet_info)
+        except Exception:
+            pass
 
     def radar_sort_key(item):
         odds = item["leader_odds"]
@@ -2131,6 +2373,7 @@ def settle_pending_bets(session: requests.Session):
         except Exception:
             pass
 
+    tg_edits_to_send = []
     if bet_settlements or obs_settlements or in_play_bet_clock_updates:
         with DB_LOCK:
             conn = get_db()
@@ -2145,13 +2388,32 @@ def settle_pending_bets(session: requests.Session):
                         WHERE id = ? AND status = 'PENDING'
                     """, in_play_bet_clock_updates)
                 for status, pnl, final_str, b_id in bet_settlements:
-                    c.execute("UPDATE account SET val = val + ? WHERE key = 'equity'", (pnl,))
                     c.execute("""
-                        UPDATE bets
-                        SET status = ?, pnl = ?, final_score = ?,
-                            remaining_text = '🏁 Partido Finalizado', rem_seconds = -1
-                        WHERE id = ? AND status = 'PENDING'
-                    """, (status, pnl, final_str, b_id))
+                        SELECT id, sport, match_name, league, market_name, selection, odds, stake,
+                               minute, score_at_bet, safety_reason, ai_confidence, timestamp,
+                               tg_message_id, tg_chat_id
+                        FROM bets WHERE id = ? AND status = 'PENDING'
+                    """, (b_id,))
+                    b_row = c.fetchone()
+                    if b_row:
+                        c.execute("UPDATE account SET val = val + ? WHERE key = 'equity'", (pnl,))
+                        c.execute("""
+                            UPDATE bets
+                            SET status = ?, pnl = ?, final_score = ?,
+                                remaining_text = '🏁 Partido Finalizado', rem_seconds = -1
+                            WHERE id = ? AND status = 'PENDING'
+                        """, (status, pnl, final_str, b_id))
+                        if int(b_row[13] or 0) > 0:
+                            tg_edits_to_send.append((
+                                {
+                                    "id": b_row[0], "sport": b_row[1], "match_name": b_row[2], "league": b_row[3],
+                                    "market_name": b_row[4], "selection": b_row[5], "odds": b_row[6], "stake": b_row[7],
+                                    "minute": b_row[8], "score_at_bet": b_row[9], "safety_reason": b_row[10],
+                                    "ai_confidence": b_row[11], "timestamp": b_row[12],
+                                    "tg_message_id": b_row[13], "tg_chat_id": b_row[14]
+                                },
+                                status, final_str, pnl
+                            ))
                 for status, target_win, roi, fh, fa, final_str, sat, o_id in obs_settlements:
                     c.execute("""
                         UPDATE ai_observations
@@ -2164,6 +2426,12 @@ def settle_pending_bets(session: requests.Session):
             finally:
                 conn.close()
 
+    for b_info, st, f_str, pnl_val in tg_edits_to_send:
+        try:
+            tg_edit_settled_bet_signal(b_info, st, f_str, pnl_val)
+        except Exception:
+            pass
+
 # ==================== WORKER EN SEGUNDO PLANO ====================
 async def background_worker():
     proxies = {"http": PROXY_URL, "https": PROXY_URL} if PROXY_URL else None
@@ -2173,8 +2441,13 @@ async def background_worker():
         try:
             await asyncio.to_thread(scan_live_matches, session)
             await asyncio.to_thread(settle_pending_bets, session)
-            # Auto-KeepAlive para Render Free Tier (evita que se duerma a los 15 minutos)
             now_ts = int(time.time())
+            # Reporte automático cada 1 hora al canal de Telegram
+            tg = runtime_state["telegram"]
+            if tg.get("enabled") and tg.get("bot_token") and tg.get("chat_id"):
+                if now_ts - int(tg.get("last_hourly_ts") or 0) >= 3600:
+                    await asyncio.to_thread(tg_send_hourly_summary, False)
+            # Auto-KeepAlive para Render Free Tier (evita que se duerma a los 15 minutos)
             if RENDER_EXTERNAL_URL and (now_ts - last_ping >= 240):
                 last_ping = now_ts
                 await asyncio.to_thread(
@@ -2248,14 +2521,78 @@ def api_dashboard():
         "market_overround", "ai_confidence", "was_entered", "reject_code", "reject_reason",
         "final_score", "status", "hypothetical_roi", "timestamp"
     ]
+    tg = runtime_state["telegram"]
+    tok = tg.get("bot_token") or ""
     return {
         "server_ts": now_ts,
         "stats": stats,
         "radar": runtime_state["live_radar"],
         "bets": [dict(zip(bet_keys, r)) for r in bet_rows],
         "ai_observations": [dict(zip(obs_keys, r)) for r in obs_rows],
-        "ai_insights": ai_insights
+        "ai_insights": ai_insights,
+        "telegram": {
+            "has_token": bool(tok),
+            "token_hint": f"...{tok[-6:]}" if len(tok) >= 6 else "",
+            "chat_id": tg.get("chat_id") or "",
+            "enabled": bool(tg.get("enabled")),
+            "tz_offset": int(tg.get("tz_offset", -4)),
+            "last_status": tg.get("last_status") or "Sin configurar"
+        }
     }
+
+class TelegramConfig(BaseModel):
+    bot_token: Optional[str] = None
+    chat_id: str = ""
+    enabled: bool = True
+    tz_offset: int = -4
+
+@app.post("/api/telegram/config")
+def api_telegram_config(cfg: TelegramConfig):
+    tg = runtime_state["telegram"]
+    if cfg.bot_token is not None and cfg.bot_token.strip():
+        tg["bot_token"] = cfg.bot_token.strip()
+    tg["chat_id"] = (cfg.chat_id or "").strip()
+    tg["enabled"] = bool(cfg.enabled)
+    tg["tz_offset"] = max(-12, min(14, int(cfg.tz_offset)))
+    with DB_LOCK:
+        conn = get_db()
+        try:
+            c = conn.cursor()
+            c.execute("INSERT OR REPLACE INTO bot_settings (key, val) VALUES ('tg_token', ?)", (tg["bot_token"],))
+            c.execute("INSERT OR REPLACE INTO bot_settings (key, val) VALUES ('tg_chat_id', ?)", (tg["chat_id"],))
+            c.execute("INSERT OR REPLACE INTO bot_settings (key, val) VALUES ('tg_enabled', ?)", ("1" if tg["enabled"] else "0",))
+            c.execute("INSERT OR REPLACE INTO bot_settings (key, val) VALUES ('tg_tz_offset', ?)", (str(tg["tz_offset"]),))
+            conn.commit()
+        finally:
+            conn.close()
+    tg["last_status"] = "Configuración guardada ✅" if (tg["bot_token"] and tg["chat_id"]) else "Falta Token o Canal ID"
+    return {"status": "ok", "last_status": tg["last_status"]}
+
+@app.post("/api/telegram/test")
+def api_telegram_test():
+    tg = runtime_state["telegram"]
+    if not tg.get("bot_token") or not tg.get("chat_id"):
+        return {"ok": False, "detail": "Guarda primero el Bot Token y el Chat ID del canal."}
+    now_ts = int(time.time())
+    ok, res = _tg_api_call("sendMessage", {
+        "chat_id": tg["chat_id"],
+        "text": (
+            f"🤖 <b>CONEXIÓN EXITOSA — STAKE ULTRA-SAFE AI</b>\n"
+            f"━━━━━━━━━━━━━━━━━━━━\n"
+            f"✅ El bot está conectado a este canal.\n"
+            f"📲 Las nuevas señales se enviarán aquí con capital invertido, ganancia en USDT y hora exacta, y se editarán automáticamente al finalizar (GANADA / PERDIDA / PUSH).\n"
+            f"📊 Además recibirás un reporte automático cada 1 hora.\n"
+            f"🕒 <code>{_tg_format_ts(now_ts)}</code>"
+        ),
+        "parse_mode": "HTML"
+    })
+    tg["last_status"] = "✅ Mensaje de prueba enviado" if ok else f"⚠️ Error: {res}"
+    return {"ok": ok, "detail": tg["last_status"]}
+
+@app.post("/api/telegram/report_now")
+def api_telegram_report_now():
+    ok, detail = tg_send_hourly_summary(force=True)
+    return {"ok": ok, "detail": detail}
 
 @app.get("/api/export_ai_csv")
 def export_ai_csv():
@@ -2343,6 +2680,7 @@ def api_simulate_test():
                 "Hockey 3er Período | Ventaja +2 goles restando 00:15",
                 98.7, 1, 3, now_ts
             ))
+            sim_bet_id = c.lastrowid
             c.execute("""
                 INSERT OR IGNORE INTO ai_observations (
                     obs_key, fixture_id, slug, sport_slug, sport, category, tournament, league,
@@ -2365,7 +2703,7 @@ def api_simulate_test():
                     ?, ?, ?, ?, ?
                 )
             """, (
-                f"{fid}|WINNER_AWAY|0.0|P3_FINAL", fid, "test-match", "ice-hockey", "🏒 Hockey",
+                f"{fid}|WINNER_AWAY|0.0|ENTERED", fid, "test-match", "ice-hockey", "🏒 Hockey",
                 "USA", "NHL", "USA - NHL", "Washington Capitals", "Minnesota Wild",
                 "Washington Capitals vs Minnesota Wild (Sim)", "3rd period", "P3_FINAL", "3rd period (00:15)",
                 "⏱️ Restan 00:15 (3rd period)", 15, 59, 0,
@@ -2377,6 +2715,24 @@ def api_simulate_test():
             conn.commit()
         finally:
             conn.close()
+    try:
+        tg_send_new_bet_signal(sim_bet_id, {
+            "id": sim_bet_id,
+            "sport": "🏒 Hockey",
+            "match_name": "Washington Capitals vs Minnesota Wild (Sim)",
+            "league": "USA - NHL",
+            "market_name": "Winner (Incl. OT & Pen)",
+            "selection": "Minnesota Wild",
+            "odds": 1.02,
+            "stake": stake,
+            "minute": "3rd period (00:15)",
+            "score_at_bet": "1 - 3",
+            "safety_reason": "Hockey 3er Período | Ventaja +2 goles restando 00:15",
+            "ai_confidence": 98.7,
+            "timestamp": now_ts
+        })
+    except Exception:
+        pass
     return {"status": "ok"}
 
 class BridgePayload(BaseModel):
@@ -2446,6 +2802,36 @@ HTML_PAGE = """
         <a href="/api/export_ai_csv" class="px-3 py-1.5 text-xs font-semibold bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-300 border border-emerald-500/30 rounded-lg transition">⬇️ Exportar CSV IA</a>
         <a href="/api/export_ai_json" target="_blank" class="px-3 py-1.5 text-xs font-semibold bg-cyan-500/20 hover:bg-cyan-500/30 text-cyan-300 border border-cyan-500/30 rounded-lg transition">⬇️ JSON IA</a>
         <button onclick="resetDemo()" class="px-3 py-1.5 text-xs font-semibold bg-rose-500/20 hover:bg-rose-500/30 text-rose-300 border border-rose-500/30 rounded-lg transition">Reset Banca</button>
+      </div>
+    </div>
+
+    <!-- Panel de Conexión Telegram (Señales a Comunidad + Edición Automática + Reporte 1h) -->
+    <div class="bg-slate-900/90 border border-sky-500/30 p-3.5 rounded-xl shadow-lg">
+      <div class="flex flex-wrap items-center justify-between gap-3">
+        <div class="flex items-center gap-2">
+          <span class="text-sm font-bold text-sky-400">📲 Canal de Señales Telegram (Comunidad)</span>
+          <span id="tg-badge" class="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-slate-800 text-slate-400 border border-slate-700">DESACTIVADO</span>
+          <span id="tg-status-text" class="text-[11px] text-slate-400 font-mono">Sin configurar</span>
+        </div>
+        <div class="flex flex-wrap items-center gap-2">
+          <input id="tg-token" type="password" placeholder="Bot API Token (BotFather)" class="w-56 bg-slate-950 border border-slate-800 rounded-lg px-2.5 py-1.5 text-xs text-white focus:outline-none focus:border-sky-500">
+          <input id="tg-chat-id" type="text" placeholder="Canal / Chat ID (@canal o -100...)" class="w-52 bg-slate-950 border border-slate-800 rounded-lg px-2.5 py-1.5 text-xs text-white focus:outline-none focus:border-sky-500">
+          <select id="tg-tz" class="bg-slate-950 border border-slate-800 rounded-lg px-2 py-1.5 text-xs text-slate-200 focus:outline-none">
+            <option value="-4" selected>UTC-4 (VE/DO)</option>
+            <option value="-5">UTC-5 (CO/PE/EC)</option>
+            <option value="-6">UTC-6 (MX/CR)</option>
+            <option value="-3">UTC-3 (AR/CL)</option>
+            <option value="0">UTC+0</option>
+            <option value="1">UTC+1 (ES)</option>
+          </select>
+          <label class="flex items-center gap-1.5 text-xs text-slate-300 bg-slate-950 border border-slate-800 rounded-lg px-2.5 py-1.5 cursor-pointer">
+            <input id="tg-enabled" type="checkbox" class="accent-sky-400">
+            <span>Enviar Señales + Reporte 1h</span>
+          </label>
+          <button onclick="saveTelegramConfig()" class="px-3 py-1.5 text-xs font-semibold bg-sky-500/20 hover:bg-sky-500/30 text-sky-300 border border-sky-500/30 rounded-lg transition">Guardar</button>
+          <button onclick="testTelegram()" class="px-3 py-1.5 text-xs font-semibold bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-300 border border-emerald-500/30 rounded-lg transition">Probar Canal</button>
+          <button onclick="sendTelegramReportNow()" class="px-3 py-1.5 text-xs font-semibold bg-indigo-500/20 hover:bg-indigo-500/30 text-indigo-300 border border-indigo-500/30 rounded-lg transition">📊 Resumen 1h</button>
+        </div>
       </div>
     </div>
 
@@ -2872,7 +3258,27 @@ HTML_PAGE = """
           document.getElementById('input-stake').value = s.stake_amount;
           document.getElementById('input-min-odds').value = s.min_odds;
           document.getElementById('input-max-odds').value = s.max_odds;
+          if (data.telegram) {
+            document.getElementById('tg-chat-id').value = data.telegram.chat_id || '';
+            document.getElementById('tg-enabled').checked = !!data.telegram.enabled;
+            document.getElementById('tg-tz').value = String(data.telegram.tz_offset ?? -4);
+            if (data.telegram.has_token) {
+              document.getElementById('tg-token').placeholder = `Token guardado (${data.telegram.token_hint})`;
+            }
+          }
           configInitialized = true;
+        }
+        if (data.telegram) {
+          const tgBadge = document.getElementById('tg-badge');
+          const tgTxt = document.getElementById('tg-status-text');
+          if (data.telegram.enabled && data.telegram.has_token && data.telegram.chat_id) {
+            tgBadge.textContent = 'CONECTADO';
+            tgBadge.className = 'px-2 py-0.5 rounded-full text-[10px] font-semibold bg-sky-500/15 text-sky-300 border border-sky-500/30';
+          } else {
+            tgBadge.textContent = 'DESACTIVADO';
+            tgBadge.className = 'px-2 py-0.5 rounded-full text-[10px] font-semibold bg-slate-800 text-slate-400 border border-slate-700';
+          }
+          tgTxt.textContent = data.telegram.last_status || 'Sin configurar';
         }
 
         document.getElementById('kpi-equity').textContent = `${fmt(s.equity)} USDT`;
@@ -2955,6 +3361,42 @@ HTML_PAGE = """
       if (!confirm('¿Reiniciar balance de la banca a 30,000.00 USDT? (El Dataset histórico de la IA se conservará intacto)')) return;
       await fetch('/api/reset', { method: 'POST' });
       location.reload();
+    }
+
+    async function saveTelegramConfig() {
+      const token = document.getElementById('tg-token').value.trim();
+      const chatId = document.getElementById('tg-chat-id').value.trim();
+      const enabled = document.getElementById('tg-enabled').checked;
+      const tzOffset = parseInt(document.getElementById('tg-tz').value, 10);
+      const payload = { chat_id: chatId, enabled: enabled, tz_offset: isNaN(tzOffset) ? -4 : tzOffset };
+      if (token) payload.bot_token = token;
+      const res = await fetch('/api/telegram/config', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload)
+      });
+      const data = await res.json();
+      if (token) {
+        document.getElementById('tg-token').value = '';
+        document.getElementById('tg-token').placeholder = `Token guardado (...${token.slice(-6)})`;
+      }
+      document.getElementById('tg-status-text').textContent = data.last_status || 'Guardado';
+      refresh();
+    }
+
+    async function testTelegram() {
+      await saveTelegramConfig();
+      const res = await fetch('/api/telegram/test', { method: 'POST' });
+      const data = await res.json();
+      document.getElementById('tg-status-text').textContent = data.detail || (data.ok ? 'Enviado' : 'Error');
+      refresh();
+    }
+
+    async function sendTelegramReportNow() {
+      const res = await fetch('/api/telegram/report_now', { method: 'POST' });
+      const data = await res.json();
+      document.getElementById('tg-status-text').textContent = data.detail || (data.ok ? 'Reporte enviado' : 'Error');
+      refresh();
     }
 
     setInterval(refresh, 3000);

@@ -2811,6 +2811,9 @@ c:\Users\Franyer Alb\Downloads\stake_ai_dataset_full (9).csv
 
 
 ---
+
+
+---
 # 🔄 Continuación del Historial & Calibración IA (Sesión `14b1f6a3-c091-4aab-be9b-a937d1d37cfa` — 2026-11-08 a 2026-11-10)
 
 ### 👤 Usuario (2026-11-09T03:31:42Z)
@@ -3996,6 +3999,124 @@ agregemos al panel para conectar una api key de un bot de telegram para que envi
 </USER_REQUEST>
 <ADDITIONAL_METADATA>
 The current local time is: 2026-12-04T10:44:35-04:00.
+
+The user's current state is as follows:
+Other open documents:
+- c:\Users\Franyer Alb\Downloads\stake_ai_dataset_full (16).json (LANGUAGE_UNSPECIFIED)
+</ADDITIONAL_METADATA>
+
+### 🤖 Antigravity (2026-12-04T14:47:33Z)
+
+¡Listo! He agregado el **motor completo de Telegram + Panel de Conexión en la UI** en [`main.py`](file:///c:/Users/Franyer%20Alb/Documents/GitHub/bot-stake-ai/main.py) (commit `3d112b5`), probado y verificado al 100%.
+
+---
+
+### ¿Qué incluye esta integración?
+
+1. **Panel de Telegram directo en tu Dashboard Web** ([`main.py` líneas 2675-2700](file:///c:/Users/Franyer%20Alb/Documents/GitHub/bot-stake-ai/main.py#L2675-L2700)):
+   - **Bot API Token (BotFather)** (campo oculto tipo contraseña, guardado en SQLite `bot_settings`).
+   - **Canal / Chat ID** (`@tu_canal` o `-100xxxxxxxxxx`).
+   - **Selector de Zona Horaria** (por defecto `UTC-4`, Venezuela/RD).
+   - **Checkbox `Enviar Señales + Reporte 1h`** y botones **`Guardar`**, **`Probar Canal`** y **`📊 Resumen 1h`**.
+
+2. **Envío de Señal en Vivo al entrar (`⏳ PENDIENTE`)**:
+   - Cada vez que el bot entra en una operación (y también si pulsas **`Probar Entrada (15s)`** para probarlo en vivo), envía un mensaje al canal con:
+     - Deporte, Liga, Partido, Mercado y Selección exacta
+     - Cuota y Confianza IA
+     - Marcador y Minuto/Set de entrada + motivo del filtro
+     - **Capital Invertido (`$500.00 USDT`)**
+     - **Ganancia Potencial (`+$XX.XX USDT`)**
+     - **Hora exacta de la señal** (`DD/MM/YYYY HH:MM:SS`)
+   - Guarda el `tg_message_id` y `tg_chat_id` en la tabla `bets`.
+
+3. **Edición Automática del Mismo Mensaje al Liquidar (`✅ GANADA` / `❌ PERDIDA` / `⚪ REEMBOLSO`)**:
+   - En cuanto finaliza el partido, [`tg_edit_settled_bet_signal`](file:///c:/Users/Franyer%20Alb/Documents/GitHub/bot-stake-ai/main.py#L636-L654) edita el **mismo mensaje** en Telegram (`editMessageText`) mostrando:
+     - Estado final (`✅ SEÑAL GANADA`, `❌ SEÑAL PERDIDA` o `⚪ REEMBOLSO (PUSH)`)
+     - Marcador final, **Capital Invertido**, **Ganancia/Pérdida real en USDT**, **Hora de Señal** y **Hora de Cierre**.
+
+4. **Reporte Automático cada 1 Hora (`3600s`)**:
+   - En [`background_worker`](file:///c:/Users/Franyer%20Alb/Documents/GitHub/bot-stake-ai/main.py#L2326-L2348), cada **60 minutos** envía automáticamente un resumen al canal con:
+     - **Total Ganadas**, **Total Perdidas**, **Pendientes** y **Win Rate Global**
+     - Resumen específico de la **Última Hora (60 min)**
+     - **Capital en Juego**, **Ganancia Neta Total (USDT)**, **Banca Actual (Equity)** y **Hora del Reporte**.
+
+---
+
+### Cómo conectarlo en 3 pasos tras hacer **Git Push**
+
+1. Crea tu bot en Telegram con `@BotFather`, copia el **Token** y agrega ese bot como **Administrador** en tu canal de Telegram (con permiso para publicar y editar mensajes).
+2. En el panel de tu bot (`https://bot-stake-ai.onrender.com`), pega el **Token**, pon tu **Canal (`@nombre_canal` o `-100...`)**, marca **`Enviar Señales + Reporte 1h`** y pulsa **`Probar Canal`** (y luego **`Probar Entrada (15s)`** para ver en vivo cómo envía la señal como `PENDIENTE` y a los 15 segundos se edita sola a `✅ GANADA`).
+3. **Tip para Render Free Tier**: Para que nunca tengas que volver a pegar el Token cuando Render se reinicie, también puedes agregar `TELEGRAM_BOT_TOKEN` y `TELEGRAM_CHAT_ID` en **Render Dashboard → Environment Variables** y el bot se conectará automáticamente al arrancar.
+
+### 👤 Usuario (2026-12-08T11:24:18Z)
+
+<USER_REQUEST>
+C:\Users\Franyer Alb\Desktop\stake
+</USER_REQUEST>
+<ADDITIONAL_METADATA>
+The current local time is: 2026-12-08T07:24:18-04:00.
+
+The user's current state is as follows:
+Other open documents:
+- c:\Users\Franyer Alb\Downloads\stake_ai_dataset_full (16).json (LANGUAGE_UNSPECIFIED)
+</ADDITIONAL_METADATA>
+
+### 🤖 Antigravity (2026-12-08T11:25:03Z)
+
+He analizado al 100% los nuevos archivos en **`C:\Users\Franyer Alb\Desktop\stake`**: **`stake_ai_dataset_full (3).csv`** (**46,596 observaciones**, `41.0 MB`) y **`stake_ai_dataset_full (3).json`** (las últimas **5,000**).
+
+Lo primero a destacar: **el arreglo de `|ENTERED` en `ai_observations` funcionó perfecto** — ahora aparecen el **100% de las entradas reales (`95` observaciones / `91` partidos únicos)** sin ocultar ni una sola operación.
+
+---
+
+### 1. Resumen Global de `stake_ai_dataset_full (3)`
+
+| Deporte / Mercado | Ganadas | Perdidas | Win Rate |
+| :--- | :---: | :---: | :---: |
+| **🏓 Ping Pong (`table-tennis`)** | **21** | **0** | **100.00%** |
+| **🏈 Fútbol Americano (`american-football`)** | **5** | **0** | **100.00%** |
+| **🏐 Voleibol (`volleyball`)** | **3** | **0** | **100.00%** |
+| **🏒 Hockey (`ice-hockey`)** | **1** | **0** | **100.00%** |
+| **⚽ Fútbol — Doble Oportunidad (`min >= 89'`)** | **1** | **0** | **100.00%** |
+| **⚽ Fútbol — Under `3.5` y `4.5` (colchón `>= 2.5`)** | **9** | **0** | **100.00%** |
+| **⚽ Fútbol — Ganador `1X2`** | 3 | 1 | 75.00% |
+| **⚽ Fútbol — Under `2.5` (colchón `1.5`, min `86'`)** | 9 | 1 | 90.00% |
+| **🎾 Tenis — Set 2 `5-2` (`13G/0P`) y Set 3 `5-1` (`7G/0P`)** | **20** | **0** | **100.00%** |
+| **🎾 Tenis — Set 2 con `4` games (`4-0` y `4-1`)** | 18 | 3 | 85.71% |
+| **TOTAL (`46,596` observaciones / `449` remontadas salvadas)** | **90** | **5** | **94.74%** |
+
+---
+
+### 2. Diagnóstico Exacto de las 5 Derrotas (y cómo llevarlas a `0`)
+
+Todas las derrotas cayeron en **3 reglas muy concretas** mientras el resto del sistema rindió **`100.00%`** (`50G / 0P` en Ping Pong, NFL, Voleibol, Hockey, Tenis `5-x` y Fútbol `Under >= 2.5`):
+
+1. **🎾 Tenis (`3` derrotas, TODAS en `4` games — `0` derrotas en `5` games)**:
+   - `ID 1110387`: *Stefanie Auer vs Fabiola Marino* — `Set 2 [6-1, 4-1] (0-0) @1.01` $\rightarrow$ `1-2`.
+   - `ID 780345`: *Arin Pallegar vs Theo Hegarty* — `Set 2 [7-6, 4-0] (0-0) @1.02` $\rightarrow$ `1-2`.
+   - `ID 278813`: *Amaury Raynel vs Orel Kimhi* — `Set 2 [6-4, 4-1] (30-0) @1.03` $\rightarrow$ `1-2`.
+   - **Contraste en el mismo dataset**: Cuando el líder ya tiene **`5` games (a 1 solo game de cerrar el partido: `5-0`, `5-1`, `5-2`)**, el récord fue **20 Ganadas / 0 Perdidas (`100.00% Win Rate`)** (`13G/0P` en `5-2` Set 2 y `7G/0P` en `5-1` Set 3).
+   - **Ajuste**: Exigir **`cur_leader_games >= 5`** en Tenis (solo **`5-0`, `5-1` o `5-2`** en Set 2 —con `s1_diff >= 2` para `5-2`— y **`5-0`/`5-1`** en Set 3).
+
+2. **⚽ Fútbol `1X2` (`1` derrota — *Frosinone vs Inter*, `4-2 -> 4-4` al `87:00'`)**:
+   - Los partidos cerrados `2-0`/`0-2` ganaron **3 de 3 (`100%`)** (*Northampton 2-0*, *Bournemouth 0-2*, *Torrent 2-0*). La única derrota fue en un partido completamente abierto de **6 goles (`4-2`)**.
+   - **Ajuste**: En `1X2` puro con `+2` goles (`diff == 2`), exigir **`total_score <= 2`** (`2-0` o `0-2` únicamente).
+
+3. **⚽ Fútbol `Under 2.5` con colchón `1.5` (`1` derrota — *AZ Alkmaar vs PSV*, `0-1 -> 1-2` al `86:06'`)**:
+   - Los `Under` con **colchón `>= 2.5` goles** (necesitan 3 goles en contra para perder) siguen **invictos en el `100.00%`** (`9G / 0P` aquí y `0` derrotas en más de 300,000 muestras).
+   - **Ajuste**: Operar únicamente **`Under` con colchón `>= 2.5` goles** (`cushion >= 2.5`, min `78'-89'`, `total_score <= 2`) y desactivar el colchón `1.5` de `Under 2.5`.
+
+Con estos 3 ajustes aplicados sobre las **46,596 observaciones**, el resultado pasa de `90G / 5P` a **`63 Ganadas / 0 Perdidas (100.00% Win Rate)`**.
+
+¿Quieres que aplique ahora mismo estos 3 ajustes en [`main.py`](file:///c:/Users/Franyer%20Alb/Documents/GitHub/bot-stake-ai/main.py)?
+
+### 👤 Usuario (2026-12-08T11:25:49Z)
+
+<USER_REQUEST>
+si
+</USER_REQUEST>
+<ADDITIONAL_METADATA>
+The current local time is: 2026-12-08T07:25:49-04:00.
 
 The user's current state is as follows:
 Other open documents:

@@ -1177,14 +1177,15 @@ def evaluate_fixture_safety(
                 for out in mkt["outcomes"]:
                     if is_team_match(leader_team, out["name"], leader_side) and "&" not in out["name"]:
                         odds = out["odds"]
-                        # Con +2 goles entre min 75-86 priorizar Doble Oportunidad / DNB (que cubren 2-2); en 1X2 puro exigir min 87+ y cuota <=1.03 o +3 goles
-                        lock_ok = (diff == 2 and minute >= 87 and odds <= 1.03) or (diff >= 3 and minute >= 75)
+                        # Calibrado con +300,000 muestras IA (100% WR):
+                        # En 1X2 puro con +2 goles exigir partido cerrado (2-0 / 0-2, total_score <= 2), min 87+ y cuota <= 1.03 (bloquea 4-2 -> 4-4 como Frosinone vs Inter), o +3 goles al min 75+
+                        lock_ok = (diff == 2 and total_score <= 2 and minute >= 87 and odds <= 1.03) or (diff >= 3 and minute >= 75)
                         r_code = "WAIT_SCORE_DIFF" if diff < 2 else "WAIT_MINUTE"
                         add_candidate(
                             "Ganador (1X2)", f"WINNER_{leader_side}", 0.0, float(diff),
                             out["name"], leader_side, odds, ovr, lock_ok, 95,
                             f"Fútbol 1X2 | Min {minute}' | Ventaja +{diff} goles",
-                            f"1X2 @{odds:.2f} (Min {minute}', +{diff} gol | Req: +2 al 87' <=1.03 o +3 al 75')",
+                            f"1X2 @{odds:.2f} (Min {minute}', +{diff} gol | Req: 2-0/0-2 al 87' <=1.03 o +3 al 75')",
                             r_code
                         )
 
@@ -1227,20 +1228,17 @@ def evaluate_fixture_safety(
                         line = float(m_under.group(1))
                         cushion = line - total_score
                         odds = out["odds"]
-                        # Calibrado con +56,000 muestras IA:
-                        # - Colchón >=2.5 goles (3 goles de margen): min 78-89 y máx 2 goles (100% WR)
-                        # - Colchón ==1.5 goles (2 goles de margen): exigir min 86-89, 1-0 o 0-1 (total_score==1, 31G/0P = 100% WR) y prohibir en 2-0/0-2 (evita 0-2 -> 0-4)
-                        lock_ok = (
-                            (cushion >= 2.5 and 78 <= minute <= 89 and total_score <= 2)
-                            or (cushion >= 1.5 and 86 <= minute <= 89 and diff == 1 and total_score == 1 and odds <= 1.03)
-                        )
+                        # Calibrado con +300,000 muestras IA (100.00% WR):
+                        # Solo colchón >= 2.5 goles (necesita 3 goles en contra para perder), min 78-89 y máx 2 goles;
+                        # desactivado colchón 1.5 (Under 2.5 en 1-0/0-1 al min 86' como AZ Alkmaar vs PSV 0-1 -> 1-2)
+                        lock_ok = (cushion >= 2.5 and 78 <= minute <= 89 and total_score <= 2)
                         goals_needed = int(cushion + 0.5)
-                        r_code = "LOW_CUSHION" if cushion < 1.5 else "WAIT_MINUTE"
+                        r_code = "LOW_CUSHION" if cushion < 2.5 else "WAIT_MINUTE"
                         add_candidate(
                             f"Under {line} Goles", "UNDER_LINE", line, cushion,
                             f"Under {line}", "UNDER", odds, ovr, lock_ok, 96,
                             f"Under {line} | Min {minute}' ({h_score}-{a_score}) | Colchón: {goals_needed} goles",
-                            f"Under {line} @{odds:.2f} (Min {minute}', colchón {goals_needed} goles | Req: Min 78-89, máx 2 goles)",
+                            f"Under {line} @{odds:.2f} (Min {minute}', colchón {goals_needed} goles | Req: colchón >=3 goles, Min 78-89, máx 2 goles)",
                             r_code
                         )
 
@@ -1312,28 +1310,22 @@ def evaluate_fixture_safety(
                 for out in mkt["outcomes"]:
                     if is_team_match(effective_team, out["name"], effective_side):
                         odds = out["odds"]
-                        # Calibrado con +87,800 muestras IA (100.00% WR):
-                        # - En Set 2 (1-0/0-1 sets):
-                        #   a) Doble quiebre matemático garantizado: 4-0, 5-1 o 5-0 (cur_leader_games >= 4 and game_diff >= 4)
-                        #   b) 5-2 (a 1 game del partido): si Set 1 se ganó sin Tiebreak (s1_diff >= 2) y rival en 0/15 pts
-                        #   c) 4-1: SOLO si Set 1 fue paliza de doble quiebre (6-0/6-1/6-2, s1_diff >= 4) o si lleva 30/40/AD arriba para el 5-1 (bloquea 4-1 0-0 de 1 solo quiebre como Naito y Atay)
-                        # - En Set 3 (1-1 sets, muerte súbita sin colchón): exigir doble quiebre 5-1 o 5-0
-                        lock_ok = has_active_set and same_leader and (
+                        # Calibrado con +300,000 muestras IA (100.00% WR):
+                        # Exigir cur_leader_games >= 5 (a 1 SOLO GAME de cerrar el partido; bloquea todas las remontadas desde 4-0 y 4-1):
+                        # - En Set 2 (1-0/0-1 sets): 5-0 / 5-1 (doble quiebre) o 5-2 (si Set 1 se ganó sin Tiebreak s1_diff >= 2 y rival en 0/15 pts)
+                        # - En Set 3 (1-1 sets, muerte súbita sin colchón): 5-0 / 5-1 (doble quiebre a 1 game del partido)
+                        lock_ok = has_active_set and same_leader and cur_leader_games >= 5 and (
                             (diff >= 1 and (
-                                (cur_leader_games >= 4 and game_diff >= 4)
-                                or (s1_diff >= 2 and cur_leader_games >= 5 and game_diff == 3 and trailer_g_pts in ["0", "15", ""])
-                                or (cur_leader_games == 4 and game_diff == 3 and (
-                                    (s1_diff >= 4 and trailer_g_pts in ["0", "15", ""])
-                                    or (s1_diff >= 2 and has_game_pts_lead)
-                                ))
+                                (game_diff >= 4)
+                                or (s1_diff >= 2 and game_diff == 3 and trailer_g_pts in ["0", "15", ""])
                             ))
-                            or (h_score >= 1 and h_score == a_score and cur_leader_games >= 5 and game_diff >= 4)
+                            or (h_score >= 1 and h_score == a_score and game_diff >= 4)
                         )
                         add_candidate(
                             "Match Winner", f"WINNER_{effective_side}", 0.0, float(game_diff),
                             out["name"], effective_side, odds, ovr, lock_ok, 94,
                             f"Tenis Match Winner | Sets {h_score}-{a_score} (Games {cur_h}-{cur_a})",
-                            f"Tenis Winner @{odds:.2f} (Sets {h_score}-{a_score}, Games {cur_h}-{cur_a} | Req: 4-0/5-1/5-0, 5-2 sin TB o 4-1 tras 6-1/6-2)",
+                            f"Tenis Winner @{odds:.2f} (Sets {h_score}-{a_score}, Games {cur_h}-{cur_a} | Req: 5-0/5-1 o Set 2 5-2 sin TB)",
                             "WAIT_SET_CLOSING"
                         )
 

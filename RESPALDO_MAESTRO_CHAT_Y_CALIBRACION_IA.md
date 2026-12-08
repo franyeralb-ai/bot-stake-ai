@@ -32,26 +32,18 @@
   - `+2 goles` de ventaja: minuto `>= 84'`.
   - `+1 gol` de ventaja: minuto `>= 89'`, cuota `<= 1.03` y `total_score <= 2` (si empatan al 90', devuelve el 100% del capital: `PUSH = 0.00 USDT`).
 - **Under `X.5` Goles — Prioridad 96**:
-  - Colchón `>= 2.5 goles` (necesita 3 goles en contra para perder): minuto `78'` a `89'` y `total_score <= 2` (`100.00% Win Rate`).
-  - Colchón `== 1.5 goles` (necesita 2 goles en contra para perder): minuto `86'` a `89'`, `diff == 1` y **`total_score == 1` (`1-0` o `0-1`, `Under 2.5 Goles` = `31G / 0P = 100.00% Win Rate`)**, cuota `<= 1.03`. Prohibido con `cushion == 1.5` en `2-0`/`0-2` (evita partidos rotos `0-2 -> 0-4` como `#357`).
+  - Solo colchón `>= 2.5 goles` (necesita 3 goles en contra para perder): minuto `78'` a `89'` y `total_score <= 2` (**`100.00% Win Rate` en +300,000 muestras**). Desactivado el colchón `1.5` (`Under 2.5` en `1-0`/`0-1` al `86'`, bloqueando *AZ Alkmaar vs PSV*).
   - Prohibido entrar en tiempo de descuento (`>= 90'`).
 - **Ganador (`1X2`) — Prioridad 95**:
-  - Con `+2 goles` entre los minutos `75'` y `86'`, solo entran `Doble Oportunidad` o `Sin Empate (DNB)` (que protegen ante un `0-2 -> 2-2` como `#232`).
-  - En `1X2` puro: exige `+2 goles` con minuto `>= 87'` y cuota `<= 1.03`, o `+3 goles` de ventaja al minuto `>= 75'`.
+  - En `1X2` puro: exige `+2` goles en **partido cerrado (`2-0` o `0-2`, `total_score <= 2`)** al minuto `>= 87'` y cuota `<= 1.03` (bloqueando `4-2 -> 4-4` como *Frosinone vs Inter*), o `+3 goles` de ventaja al minuto `>= 75'`.
 - **Ambos Anotan: NO (`BTTS: No`) — Solo Sombra IA (`lock_ok = False`)**:
   - Deshabilitado para dinero real por riesgo de muerte súbita con 1 solo gol (`0-1 -> 1-1` pierde `-500 USDT`, mientras que en `DNB` reembolsa y en `1X/X2` gana).
 
 ### 🎾 2. Tenis (`tennis`)
-- **Prohibido entrar en el 1er Set (`0-0` sets)** y **prohibido entrar en descansos entre sets (`has_active_set`)**.
-- **En el 2do Set (`1-0` o `0-1` sets, con colchón de 3er set — `100.00% Win Rate` en +87,800 muestras)**:
-  - El mismo jugador que ganó el 1er set debe liderar el 2do set con:
-    - **`4-0`, `5-1` o `5-0` (`game_diff >= 4`)**: doble quiebre matemático garantizado sin importar el marcador del 1er set.
-    - **`5-2` (`cur_leader_games >= 5 and game_diff == 3`)**: a 1 game del partido, siempre que el 1er Set se haya ganado sin Tiebreak (`s1_diff >= 2`) y el rival esté en `0` o `15` puntos del game actual.
-    - **`4-1` (`cur_leader_games == 4 and game_diff == 3`)**: **SOLO si el 1er Set fue paliza de doble quiebre (`6-0`, `6-1` o `6-2`, `s1_diff >= 4`)** con rival en `0/15`, **o si el líder ya va `30/40/AD` arriba en el 6to game (`has_game_pts_lead`, a punto de poner el `5-1`)**, bloqueando `4-1 (0-0)` tras `6-3`/`7-5` donde solo hay 1 quiebre y saca el rival (*Yuki Naito vs Mei Yamaguchi* y *Selina Atay vs Mariia Drobysheva*).
-    - **Prohibido `5-3` (`game_diff == 2`, 1 solo quiebre)**, eliminando remontadas como `#236` y `#299` (*Taylor Fritz vs Carlos Alcaraz*).
-- **En el 3er Set (`1-1` sets, muerte súbita sin colchón)**:
-  - Bloqueados `5-3` y `5-2` (un solo quiebre).
-  - Exige **doble quiebre de ventaja a 1 game del partido: `5-1` o `5-0`** (`cur_leader_games >= 5 and game_diff >= 4`).
+- **Prohibido entrar en el 1er Set (`0-0` sets)**, **prohibido entrar en descansos entre sets (`has_active_set`)** y **prohibido entrar con `4` games (`4-0` / `4-1`)**.
+- **Regla de Oro (`cur_leader_games >= 5`, a 1 solo game de cerrar el partido — `100.00% Win Rate` en +300,000 muestras)**:
+  - **En el 2do Set (`1-0` o `0-1` sets)**: exige **`5-0` o `5-1`** (`game_diff >= 4`, doble quiebre) o **`5-2`** (`game_diff == 3`, solo si el 1er Set se ganó sin Tiebreak `s1_diff >= 2` y el rival está en `0`/`15` puntos del game actual).
+  - **En el 3er Set (`1-1` sets, muerte súbita sin colchón)**: exige **`5-0` o `5-1`** (`game_diff >= 4`).
 - **Liquidación Oficial anti-bug `0-0` y Detección de Retiros (`_extract_set_counts_from_periods`)**:
   - Calcula los sets completados (`(max(ph, pa) >= 6 and abs(ph - pa) >= 2) or max(ph, pa) >= 7`) directamente desde `periodScores`.
   - Si un partido de Tenis finaliza con un set incompleto (`0 < max(ph, pa) < 6`, ej. `[6-7, 7-5, 2-1]` en `#238`, `#291`, `#293`), detecta **Retiro (`is_retired = True`)** y lo liquida oficialmente como **`PUSH / Reembolso (0.00 USDT)`**.

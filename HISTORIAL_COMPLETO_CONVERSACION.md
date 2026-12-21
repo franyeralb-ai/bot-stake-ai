@@ -2820,6 +2820,9 @@ c:\Users\Franyer Alb\Downloads\stake_ai_dataset_full (9).csv
 
 
 ---
+
+
+---
 # 🔄 Continuación del Historial & Calibración IA (Sesión `14b1f6a3-c091-4aab-be9b-a937d1d37cfa` — 2026-11-08 a 2026-11-10)
 
 ### 👤 Usuario (2026-11-09T03:31:42Z)
@@ -4244,6 +4247,169 @@ tambien es la apuestas ya cerradas diga la fecha en la que se abrio la apuesta y
 </USER_REQUEST>
 <ADDITIONAL_METADATA>
 The current local time is: 2026-12-21T03:32:59-04:00.
+
+The user's current state is as follows:
+Other open documents:
+- c:\Users\Franyer Alb\Downloads\stake_ai_dataset_full (16).json (LANGUAGE_UNSPECIFIED)
+</ADDITIONAL_METADATA>
+
+### 🤖 Antigravity (2026-12-21T07:33:53Z)
+
+Listo: ambas funciones quedaron agregadas, probadas y commiteadas (`6f71ea3`) en [`main.py`](file:///c:/Users/Franyer%20Alb/Documents/GitHub/bot-stake-ai/main.py):
+
+1. **Fecha y hora de apertura en las apuestas (`bets`)**:
+   - Ahora [`api_dashboard()`](file:///c:/Users/Franyer%20Alb/Documents/GitHub/bot-stake-ai/main.py#L2474-L2535) devuelve el `timestamp` exacto de apertura de cada operación y en la tabla **"1. Operaciones Ejecutadas en Banca"** (tanto abiertas como ya cerradas `WON`/`LOST`/`PUSH`) aparece debajo de la entrada:
+     - **`📅 Abierta: DD/MM/YYYY HH:MM:SS`**
+2. **Contador de tiempo activo en el encabezado + botón de reinicio**:
+   - En la barra superior verás el contador en vivo segundo a segundo **`⏱️ Corriendo: 0d 00h 00m 00s`** (persistido en SQLite `bot_settings` para que no se borre al recargar la página).
+   - Justo al lado tiene el botón **`↻ Reiniciar`** (`POST /api/uptime/reset`) para poner el contador en `0d 00h 00m 00s` cuando tú quieras sin tocar la banca ni el dataset IA.
+
+Ya está todo commiteado (`commit 6f71ea3`) y respaldado, listo para que le des **Git Push**.
+
+### 👤 Usuario (2026-12-21T07:34:50Z)
+
+<USER_REQUEST>
+hay alguna forma en la que siempre que aga un cambio se haga el push automaticamente? con un permiso o algo?
+</USER_REQUEST>
+<ADDITIONAL_METADATA>
+The current local time is: 2026-12-21T03:34:50-04:00.
+
+The user's current state is as follows:
+Other open documents:
+- c:\Users\Franyer Alb\Downloads\stake_ai_dataset_full (16).json (LANGUAGE_UNSPECIFIED)
+</ADDITIONAL_METADATA>
+
+### 🤖 Antigravity (2026-12-21T07:35:01Z)
+
+Sí, totalmente. La única razón por la que antes no pude hacer el `git push` por ti es que tu repositorio está por **HTTPS** y Windows Credential Manager no tenía una sesión guardada para PowerShell en segundo plano.
+
+Tienes **2 formas oficiales** de darme permiso permanente para que cada vez que hagamos un cambio **yo haga el `git push` automáticamente** (y Render se actualice solo al instante):
+
+---
+
+### Opción 1 (Recomendada — Llave SSH, tarda 1 minuto y no caduca)
+1. Yo genero una llave SSH en tu PC (`~/.ssh/id_ed25519`) y te muestro la línea pública (`ssh-ed25519 AAAA...`).
+2. Tú la pegas una sola vez en **GitHub → Settings → SSH and GPG keys → New SSH key** (en https://github.com/settings/keys).
+3. Yo cambio el remoto del proyecto a `git@github.com:franyeralb-ai/bot-stake-ai.git`.
+
+**Resultado**: Desde ese momento, cada cambio que hagamos se sube automáticamente con `git push origin main` sin abrir ventanas ni pedirte nada nunca más.
+
+---
+
+### Opción 2 (Token de GitHub — Fine-Grained PAT solo para este repo)
+1. Entras a **GitHub → Settings → Developer settings → Personal access tokens → Fine-grained tokens** y creas un token con permiso `Contents: Read and write` **solo para el repositorio `bot-stake-ai`**.
+2. Haces un único `git push` en PowerShell pegando ese token y Windows Credential Manager lo guarda para los siguientes pushes.
+
+---
+
+### Bonus: Push automático en cada commit (`post-commit` hook)
+Además, si quieres, una vez conectada la Opción 1 o 2 puedo agregar un hook local `.git/hooks/post-commit` para que **cualquier `git commit`** (tuyo o mío) dispare `git push origin main` automáticamente.
+
+¿Quieres que hagamos la **Opción 1 (Llave SSH)** ahora mismo? Si me dices que sí, genero la llave y te paso la línea exacta para pegar en GitHub.
+
+### 👤 Usuario (2026-12-21T07:35:48Z)
+
+<USER_REQUEST>
+hazlo todo tu que yo solo le de a aceptar
+</USER_REQUEST>
+<ADDITIONAL_METADATA>
+The current local time is: 2026-12-21T03:35:48-04:00.
+
+The user's current state is as follows:
+Other open documents:
+- c:\Users\Franyer Alb\Downloads\stake_ai_dataset_full (16).json (LANGUAGE_UNSPECIFIED)
+</ADDITIONAL_METADATA>
+
+### 🤖 Antigravity (2026-12-21T07:36:11Z)
+
+Ya dejé todo configurado en tu PC (llave SSH creada, `github.com` autorizado en `known_hosts`, remoto cambiado a SSH y hook automático `.git/hooks/post-commit` activado para que cada commit haga push solo).
+
+Solo te falta **1 paso (10 segundos)** en GitHub:
+
+1. Abre este enlace directo: https://github.com/settings/ssh/new
+2. En **Title** escribe: `PC Bot Stake Auto-Push`
+3. En **Key** pega exactamente esta línea:
+```text
+ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIEiYfepoZqLDXpiDKTZoxDKebtpRtPQc7FMT6646o2Fq franyeralb@gmail.com
+```
+4. Haz clic en **Add SSH key** (y confirma si GitHub te pide tu contraseña o 2FA).
+
+Apenas le des a **Add SSH key**, dime **"listo"** y yo mismo pruebo la conexión y subo automáticamente los commits pendientes a GitHub/Render.
+
+### 👤 Usuario (2026-12-21T07:37:03Z)
+
+<USER_REQUEST>
+
+</USER_REQUEST>
+<ADDITIONAL_METADATA>
+The current local time is: 2026-12-21T03:37:03-04:00.
+
+The user's current state is as follows:
+Other open documents:
+- c:\Users\Franyer Alb\Downloads\stake_ai_dataset_full (16).json (LANGUAGE_UNSPECIFIED)
+
+The user has uploaded 1 image(s):
+- C:/Users/Franyer Alb/.gemini/antigravity/brain/14b1f6a3-c091-4aab-be9b-a937d1d37cfa/.user_uploaded/media_1797838622954_51bae06d.png
+You can embed this image in an artifact if you need the USER to review it.
+</ADDITIONAL_METADATA>
+
+### 🤖 Antigravity (2026-12-21T07:37:39Z)
+
+¡Listo y **100% conectado y verificado**!
+
+- La conexión SSH (`PC Bot Stake Auto-Push`) autenticó sin pedir clave ni ventanas emergentes y tu repositorio local está completamente sincronizado con `origin/main` (`Everything up-to-date`).
+- Además, con el hook automático `.git/hooks/post-commit` activo, **a partir de ahora cada vez que hagamos un cambio y commit se hará `git push origin main` automáticamente** y Render desplegará la actualización al instante sin que tengas que hacer nada.
+
+### 👤 Usuario (2026-12-21T07:37:59Z)
+
+<USER_REQUEST>
+perfecto 
+</USER_REQUEST>
+<ADDITIONAL_METADATA>
+The current local time is: 2026-12-21T03:37:59-04:00.
+
+The user's current state is as follows:
+Other open documents:
+- c:\Users\Franyer Alb\Downloads\stake_ai_dataset_full (16).json (LANGUAGE_UNSPECIFIED)
+</ADDITIONAL_METADATA>
+
+### 🤖 Antigravity (2026-12-21T07:37:59Z)
+
+¡Genial! Todo quedó calibrado, conectado y con auto-push activo. Cuando quieras analizar un nuevo dataset o hacer cualquier mejora al bot o al canal de Telegram, aquí estoy.
+
+### 👤 Usuario (2026-12-21T07:38:24Z)
+
+<USER_REQUEST>
+los ultimos archivos que te envie cuanto tiempo llevaba corriendo?
+</USER_REQUEST>
+<ADDITIONAL_METADATA>
+The current local time is: 2026-12-21T03:38:24-04:00.
+
+The user's current state is as follows:
+Other open documents:
+- c:\Users\Franyer Alb\Downloads\stake_ai_dataset_full (16).json (LANGUAGE_UNSPECIFIED)
+</ADDITIONAL_METADATA>
+
+### 🤖 Antigravity (2026-12-21T07:38:34Z)
+
+Los últimos archivos (**`stake_ai_dataset_full (4).csv`**, con **107,288 observaciones**) correspondieron exactamente a:
+
+- **Tiempo total corriendo**: **9 días, 3 horas, 33 minutos y 10 segundos** (**219.55 horas** / **9.15 días**).
+- **Inicio**: `11/12/2026` a las `23:55:59` *(UTC-4)*
+- **Fin**: `21/12/2026` a las `03:29:09` *(UTC-4)*
+
+### Ritmo promedio en esos 9.15 días:
+- **Volumen**: ~**16 partidos operados al día** (`146` en total).
+- **Rentabilidad real registrada**: **`+545.00 USDT`** (`+59.6 USDT/día`, `145G / 1P`).
+- **Con el ajuste de Voleibol Set 4 ya subido**: **`+1,010.00 USDT`** en esos 9.15 días (**`+110.4 USDT/día`**, `139G / 0P = 100.00% Win Rate`).
+
+### 👤 Usuario (2026-12-21T07:39:47Z)
+
+<USER_REQUEST>
+guarda este chat en la carpeta del proyecto para no perderlo y seguir mejorandolo 
+</USER_REQUEST>
+<ADDITIONAL_METADATA>
+The current local time is: 2026-12-21T03:39:47-04:00.
 
 The user's current state is as follows:
 Other open documents:

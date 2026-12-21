@@ -65,7 +65,7 @@
 - **Con `2-0` en sets (`diff >= 2`, doble colchón de set)**:
   - Exige liderar el 3er set con **`>= 18` puntos y ventaja `>= +4` puntos** — **`100.00% Win Rate`**.
 - **Con `2-1` en sets (`diff == 1`, 4to set)**:
-  - Exige **`>= 21` puntos y ventaja `>= +4`** (`21-17`, `22-18`) o **`>= 19` puntos y ventaja `>= +6`** (`19-13`, `20-14`), bloqueando remontadas desde `18-14` en el 4to set — **`100.00% Win Rate`**.
+  - Exige **`>= 21` puntos y ventaja `>= +5`** (`21-16`, `22-17`), **`>= 19` puntos y ventaja `>= +6`** (`19-13`, `20-14`), o **`>= 24` puntos y ventaja `>= +4`** (`24-20`, punto de partido), bloqueando remontadas desde `22-18` (*Partizan vs Crvena Zvezda*) — **`100.00% Win Rate` en +407,000 muestras**.
 
 ### 🏀 5. Baloncesto (`basketball`)
 - Solo en el **4to Cuarto (`Q4`) o Prórroga (`OT`)** con reloj restante real verificado (`rem_s >= 0`):

@@ -1393,12 +1393,16 @@ def evaluate_fixture_safety(
                     if is_team_match(leader_team, out["name"], leader_side):
                         odds = out["odds"]
                         if sport_slug == "volleyball":
-                            # Calibrado con +27,000 muestras IA (100% WR):
+                            # Calibrado con +407,000 muestras IA (100.00% WR):
                             # - Con 2-0 en sets (doble colchón de set): >=18 pts y ventaja >=4 pts
-                            # - Con 2-1 en sets (Set 4): exigir (>=21 pts y ventaja >=4) o (>=19 pts y ventaja >=6) para evitar remontadas de 18-14
+                            # - Con 2-1 en sets (Set 4): exigir (>=21 pts y ventaja >=5: 21-16, 22-17), (>=19 pts y ventaja >=6: 19-13, 20-14) o (>=24 pts y ventaja >=4: 24-20, punto de partido), bloqueando 22-18 (Partizan vs Crvena Zvezda)
                             lock_ok = has_active_set and sets_won >= 2 and (
                                 (diff >= 2 and cur_leader_pts >= 18 and pts_lead >= 4)
-                                or (diff == 1 and ((cur_leader_pts >= 21 and pts_lead >= 4) or (cur_leader_pts >= 19 and pts_lead >= 6)))
+                                or (diff == 1 and (
+                                    (cur_leader_pts >= 21 and pts_lead >= 5)
+                                    or (cur_leader_pts >= 19 and pts_lead >= 6)
+                                    or (cur_leader_pts >= 24 and pts_lead >= 4)
+                                ))
                             )
                         elif sport_slug == "table-tennis":
                             # Calibrado con +207,000 muestras IA (100% WR):

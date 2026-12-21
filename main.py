@@ -79,6 +79,7 @@ runtime_state = {
     "stake_blocked_until": 0,
     "bridge_data": None,
     "recent_settled_map": {},
+    "bot_started_at": int(time.time()),
     "telegram": {
         "bot_token": os.environ.get("TELEGRAM_BOT_TOKEN", "").strip(),
         "chat_id": os.environ.get("TELEGRAM_CHAT_ID", "").strip(),
@@ -178,6 +179,15 @@ def init_db():
                 pass
         if tg["bot_token"] and tg["chat_id"]:
             tg["last_status"] = "Conectado y listo" if tg["enabled"] else "Configurado (Pausado)"
+        if saved_cfg.get("bot_started_at"):
+            try:
+                runtime_state["bot_started_at"] = int(saved_cfg["bot_started_at"])
+            except Exception:
+                pass
+        else:
+            now_init = int(time.time())
+            runtime_state["bot_started_at"] = now_init
+            c.execute("INSERT OR REPLACE INTO bot_settings (key, val) VALUES ('bot_started_at', ?)", (str(now_init),))
 
         # 2. Tabla Maestra de Entrenamiento IA (Guarda TODAS las apuestas: Entradas y NO Entradas)
         c.execute("""
@@ -2486,7 +2496,7 @@ def api_dashboard():
                 SELECT id, sport, match_name, league, market_name, selection, odds, stake,
                        minute, score_at_bet, final_score, live_clock, remaining_text,
                        rem_seconds, elapsed_seconds, clock_updated_at,
-                       safety_reason, ai_confidence, status, pnl
+                       safety_reason, ai_confidence, status, pnl, timestamp
                 FROM bets ORDER BY id DESC LIMIT 50
             """)
             bet_rows = c.fetchall()
@@ -2508,7 +2518,7 @@ def api_dashboard():
         "id", "sport", "match", "league", "market_name", "selection",
         "odds", "stake", "minute", "score_at_bet", "final_score",
         "live_clock", "remaining_text", "rem_seconds", "elapsed_seconds", "clock_updated_at",
-        "safety_reason", "ai_confidence", "status", "pnl"
+        "safety_reason", "ai_confidence", "status", "pnl", "timestamp"
     ]
     obs_keys = [
         "id", "sport", "match", "league", "stage_bucket", "clock_display",
@@ -2521,6 +2531,7 @@ def api_dashboard():
     tok = tg.get("bot_token") or ""
     return {
         "server_ts": now_ts,
+        "bot_started_at": int(runtime_state.get("bot_started_at") or now_ts),
         "stats": stats,
         "radar": runtime_state["live_radar"],
         "bets": [dict(zip(bet_keys, r)) for r in bet_rows],
@@ -2589,6 +2600,19 @@ def api_telegram_test():
 def api_telegram_report_now():
     ok, detail = tg_send_hourly_summary(force=True)
     return {"ok": ok, "detail": detail}
+
+@app.post("/api/uptime/reset")
+def api_uptime_reset():
+    now_ts = int(time.time())
+    runtime_state["bot_started_at"] = now_ts
+    with DB_LOCK:
+        conn = get_db()
+        try:
+            conn.execute("INSERT OR REPLACE INTO bot_settings (key, val) VALUES ('bot_started_at', ?)", (str(now_ts),))
+            conn.commit()
+        finally:
+            conn.close()
+    return {"status": "ok", "bot_started_at": now_ts}
 
 @app.get("/api/export_ai_csv")
 def export_ai_csv():
@@ -2778,6 +2802,10 @@ HTML_PAGE = """
           <h1 class="text-xl font-bold text-emerald-400">Stake Multi-Sport Ultra-Safe + AI Data Lake</h1>
           <span id="badge-status" class="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">ACTIVO</span>
           <span class="px-2 py-0.5 rounded text-[11px] font-mono bg-indigo-500/10 text-indigo-300 border border-indigo-500/20">Reloj Restante en Vivo (1s) + Telemetría IA</span>
+          <div class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-mono bg-amber-500/10 text-amber-300 border border-amber-500/25">
+            <span id="bot-uptime">⏱️ Corriendo: 0d 00h 00m 00s</span>
+            <button onclick="resetUptime()" title="Reiniciar contador de tiempo" class="ml-1 px-1.5 py-0.2 rounded bg-amber-500/20 hover:bg-amber-500/35 text-amber-200 text-[10px] font-sans font-semibold transition">↻ Reiniciar</button>
+          </div>
         </div>
         <p id="conn-info" class="text-xs text-slate-400 mt-1">Sincronizando todos los deportes en vivo desde Stake GraphQL...</p>
       </div>
@@ -2990,6 +3018,8 @@ HTML_PAGE = """
     let lastBetsData = [];
     let configInitialized = false;
     let pollTimestampMs = Date.now();
+    let botStartedAtSec = Math.floor(Date.now() / 1000);
+    let serverTimeOffsetSec = 0;
 
     const fmt = (n) => Number(n).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
@@ -2998,6 +3028,30 @@ HTML_PAGE = """
       const mm = String(Math.floor(s / 60)).padStart(2, '0');
       const ss = String(s % 60).padStart(2, '0');
       return `${mm}:${ss}`;
+    }
+
+    function fmtOpenedDate(ts) {
+      if (!ts) return '';
+      const d = new Date(Number(ts) * 1000);
+      const dd = String(d.getDate()).padStart(2, '0');
+      const mo = String(d.getMonth() + 1).padStart(2, '0');
+      const yy = d.getFullYear();
+      const hh = String(d.getHours()).padStart(2, '0');
+      const mi = String(d.getMinutes()).padStart(2, '0');
+      const ss = String(d.getSeconds()).padStart(2, '0');
+      return `${dd}/${mo}/${yy} ${hh}:${mi}:${ss}`;
+    }
+
+    function renderUptime() {
+      const el = document.getElementById('bot-uptime');
+      if (!el || !botStartedAtSec) return;
+      const nowServerSec = Math.floor(Date.now() / 1000) + serverTimeOffsetSec;
+      const elapsed = Math.max(0, nowServerSec - botStartedAtSec);
+      const days = Math.floor(elapsed / 86400);
+      const hrs = String(Math.floor((elapsed % 86400) / 3600)).padStart(2, '0');
+      const mins = String(Math.floor((elapsed % 3600) / 60)).padStart(2, '0');
+      const secs = String(elapsed % 60).padStart(2, '0');
+      el.textContent = `⏱️ Corriendo: ${days}d ${hrs}h ${mins}m ${secs}s`;
     }
 
     function computeLiveRemainingBadge(item, isPending) {
@@ -3096,6 +3150,7 @@ HTML_PAGE = """
             <td class="p-2.5">
               <div>${liveRemHtml}</div>
               <div class="text-[10px] text-slate-500 mt-1">Entrada: ${b.minute} (${b.score_at_bet})</div>
+              ${b.timestamp ? `<div class="text-[10px] text-sky-400/80 mt-0.5">📅 Abierta: ${fmtOpenedDate(b.timestamp)}</div>` : ''}
             </td>
             <td class="p-2.5">
               <div class="text-amber-400 font-bold">@${Number(b.odds).toFixed(2)}</div>
@@ -3247,6 +3302,13 @@ HTML_PAGE = """
         const res = await fetch('/api/dashboard');
         const data = await res.json();
         pollTimestampMs = Date.now();
+        if (data.server_ts) {
+          serverTimeOffsetSec = Number(data.server_ts) - Math.floor(pollTimestampMs / 1000);
+        }
+        if (data.bot_started_at) {
+          botStartedAtSec = Number(data.bot_started_at);
+        }
+        renderUptime();
         const s = data.stats;
         const ai = s.ai_stats || {};
 
@@ -3321,9 +3383,21 @@ HTML_PAGE = """
 
     // Reloj en vivo segundo a segundo para actualizar la cuenta regresiva sin esperar al poll
     setInterval(() => {
+      renderUptime();
       if (lastBetsData.length > 0) renderBets(lastBetsData);
       if (lastRadarData.length > 0) renderRadar(lastRadarData);
     }, 1000);
+
+    async function resetUptime() {
+      if (!confirm('¿Reiniciar el contador de tiempo activo del bot a 0d 00h 00m 00s?')) return;
+      const res = await fetch('/api/uptime/reset', { method: 'POST' });
+      const data = await res.json();
+      if (data.bot_started_at) {
+        botStartedAtSec = Number(data.bot_started_at);
+        renderUptime();
+      }
+      refresh();
+    }
 
     async function toggleScanner() {
       await fetch('/api/toggle', { method: 'POST' });

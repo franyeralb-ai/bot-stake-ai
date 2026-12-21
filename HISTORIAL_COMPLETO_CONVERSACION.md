@@ -2817,6 +2817,9 @@ c:\Users\Franyer Alb\Downloads\stake_ai_dataset_full (9).csv
 
 
 ---
+
+
+---
 # 🔄 Continuación del Historial & Calibración IA (Sesión `14b1f6a3-c091-4aab-be9b-a937d1d37cfa` — 2026-11-08 a 2026-11-10)
 
 ### 👤 Usuario (2026-11-09T03:31:42Z)
@@ -4207,6 +4210,40 @@ si
 </USER_REQUEST>
 <ADDITIONAL_METADATA>
 The current local time is: 2026-12-21T03:30:29-04:00.
+
+The user's current state is as follows:
+Other open documents:
+- c:\Users\Franyer Alb\Downloads\stake_ai_dataset_full (16).json (LANGUAGE_UNSPECIFIED)
+</ADDITIONAL_METADATA>
+
+### 🤖 Antigravity (2026-12-21T07:30:58Z)
+
+Listo: el ajuste de **Voleibol Set 4** ya quedó aplicado, compilado y commiteado (`91c72b4`) en [`main.py`](file:///c:/Users/Franyer%20Alb/Documents/GitHub/bot-stake-ai/main.py#L1395-L1407):
+
+- **🏐 Voleibol Set 3 (`2-0` sets)**: mantiene `>= 18` puntos y ventaja `>= +4` (`100.00% Win Rate`).
+- **🏐 Voleibol Set 4 (`2-1` sets)**: ahora exige **`>= 21` puntos con ventaja `>= +5`** (`21-16`, `22-17`), **`>= 19` puntos con ventaja `>= +6`** (`19-13`, `20-14`), o **`>= 24` puntos con ventaja `>= +4`** (`24-20`, punto de partido), bloqueando remontadas desde `22-18` (*Partizan vs Crvena Zvezda*) — dejando las **107,288 observaciones** en **`139 Ganadas / 0 Perdidas (100.00% Win Rate)`** y **`+1,010.00 USDT`** netos.
+- **Respaldos y Git listos**: sincronizados en [`Desktop\BOT STAKE`](file:///C:/Users/Franyer%20Alb/Desktop/BOT%20STAKE/RESPALDO_MAESTRO_CHAT_Y_CALIBRACION_IA.md), [`Desktop\stake`](file:///C:/Users/Franyer%20Alb/Desktop/stake/RESPALDO_MAESTRO_CHAT_Y_CALIBRACION_IA.md), `Desktop\ASD`, `Desktop\ssss` y en Git (`commit 91c72b4`, listo para tu **Git Push**).
+
+### 👤 Usuario (2026-12-21T07:32:17Z)
+
+<USER_REQUEST>
+tambien es la apuestas ya cerradas diga la fecha en la que se abrio la apuesta
+</USER_REQUEST>
+<ADDITIONAL_METADATA>
+The current local time is: 2026-12-21T03:32:17-04:00.
+
+The user's current state is as follows:
+Other open documents:
+- c:\Users\Franyer Alb\Downloads\stake_ai_dataset_full (16).json (LANGUAGE_UNSPECIFIED)
+</ADDITIONAL_METADATA>
+
+### 👤 Usuario (2026-12-21T07:32:59Z)
+
+<USER_REQUEST>
+tambien es la apuestas ya cerradas diga la fecha en la que se abrio la apuesta y tambien un contador en la parte superiro que diga cuanto tiempo  lleva corriendo el bot, y que pueda reiniciar cuando me plazca
+</USER_REQUEST>
+<ADDITIONAL_METADATA>
+The current local time is: 2026-12-21T03:32:59-04:00.
 
 The user's current state is as follows:
 Other open documents:
